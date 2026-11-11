@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "AthleteFit Pro",
+    "slug": "athletefit-pro",
+    "version": "2.4.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#160E33",
+    "splash": {
+      "backgroundColor": "#160E33",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.athletefit.pro"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#160E33"
+      },
+      "package": "com.athletefit.pro"
+    },
+    "plugins": []
+  }
+}

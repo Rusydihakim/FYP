@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import '../../../../styles/coach-portal/layout.css';
+import '../../../styles/coach-portal/layout.css';
 
 export default function CoachPortalLayout({
   children,
@@ -106,27 +106,10 @@ export default function CoachPortalLayout({
       <div className="portal-main-col">
         {/* Sticky Top Header Bar */}
         <header className="portal-header">
-          <div className="portal-header-left">
-            <div className="portal-match-badge">
-              <span>🏉</span>
-              <span>MD-2 vs Harlequins RFC</span>
-              <span style={{ color: 'var(--text-muted)' }}>•</span>
-              <span className="portal-match-badge__accent">Taper Active</span>
-            </div>
-
-            <div className="portal-alert-badge">
-              <span>⚠️</span>
-              <span>2 Players RTP Hold</span>
-            </div>
-          </div>
-
           <div className="portal-header-right">
             <Link href="/portal/onboarding" className="portal-setup-btn">
               + Club Setup
             </Link>
-            <div className="portal-sync-badge">
-              ● 250Hz Sync OK
-            </div>
           </div>
         </header>
 

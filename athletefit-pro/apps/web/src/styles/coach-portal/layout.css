@@ -199,10 +199,10 @@
     z-index: 30;
   }
 
-  .portal-header-left,
   .portal-header-right {
     display: flex;
     align-items: center;
+    margin-inline-start: auto;
     gap: var(--space-md);
   }
 
@@ -276,4 +276,3 @@
     margin-inline: auto;
   }
 }
-

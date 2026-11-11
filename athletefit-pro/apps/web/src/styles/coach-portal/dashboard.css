@@ -135,10 +135,21 @@
     margin-block: 0.25rem;
   }
 
-  .dashboard-kpi-value--cleared { color: var(--status-cleared); }
-  .dashboard-kpi-value--accent { color: var(--accent-primary); }
-  .dashboard-kpi-value--orchid { color: var(--accent-secondary); }
-  .dashboard-kpi-value--critical { color: var(--status-critical); }
+  .dashboard-kpi-value--cleared {
+    color: var(--status-cleared);
+  }
+
+  .dashboard-kpi-value--accent {
+    color: var(--accent-primary);
+  }
+
+  .dashboard-kpi-value--orchid {
+    color: var(--accent-secondary);
+  }
+
+  .dashboard-kpi-value--critical {
+    color: var(--status-critical);
+  }
 
   .dashboard-kpi-meta {
     font-size: 0.75rem;
@@ -274,4 +285,3 @@
     background-color: var(--bg-surface-hover);
   }
 }
-

@@ -8,6 +8,7 @@
 @import "../globals.css";
 
 @layer components {
+
   /* Page Container */
   .onboarding-wrapper {
     position: relative;
@@ -922,9 +923,12 @@
 }
 
 @keyframes onboarding-pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 1;
   }
+
   50% {
     opacity: 0.35;
   }

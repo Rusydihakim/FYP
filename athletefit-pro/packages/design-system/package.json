@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "exports": {
-    "./styles/theme.css": "./styles/theme.css"
+    "./styles/theme.css": "./styles/theme.css",
+    "./theme": "./src/theme.ts"
   }
 }

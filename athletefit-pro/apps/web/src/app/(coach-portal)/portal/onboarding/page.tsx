@@ -197,15 +197,15 @@ export default function OrganizationOnboardingPage() {
                   {currentStep === 1
                     ? 'Coaching Organization Profile'
                     : currentStep === 2
-                    ? 'Telemetry & Prescribed Rugby Microcycles'
-                    : 'Finalize Squad Invite Credentials'}
+                      ? 'Telemetry & Prescribed Rugby Microcycles'
+                      : 'Finalize Squad Invite Credentials'}
                 </h2>
                 <p className="onboarding-card-sub">
                   {currentStep === 1
                     ? 'Enter your athletic program brand credentials. These will brand your athlete telemetry apps and dispatched workouts.'
                     : currentStep === 2
-                    ? 'Define how training stress is measured and how weekly match microcycles (MD-4 to MD+1) are structured.'
-                    : 'Dispatch invite tokens and QR authentication passes to players to bind their mobile devices to your roster.'}
+                      ? 'Define how training stress is measured and how weekly match microcycles (MD-4 to MD+1) are structured.'
+                      : 'Dispatch invite tokens and QR authentication passes to players to bind their mobile devices to your roster.'}
                 </p>
               </div>
 
@@ -314,49 +314,6 @@ export default function OrganizationOnboardingPage() {
                         </button>
                       </div>
                     </div>
-
-                    {/* Certification Selector */}
-                    <div className="onboarding-field">
-                      <div className="onboarding-label-row">
-                        <span>Accreditation &amp; Coaching Credentials</span>
-                        <span className="onboarding-sublabel">Multi-Select Enabled</span>
-                      </div>
-                      <div className="onboarding-credentials-grid">
-                        {credentials.map((cred) => (
-                          <div
-                            key={cred.id}
-                            className="onboarding-credential-card"
-                            data-checked={cred.checked}
-                            onClick={() => toggleCredential(cred.id)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                toggleCredential(cred.id);
-                              }
-                            }}
-                          >
-                            <div className="onboarding-cred-header">
-                              <span className="onboarding-cred-code">{cred.code}</span>
-                              <span className="onboarding-cred-check">
-                                {cred.checked ? '✓' : ''}
-                              </span>
-                            </div>
-                            <span className="onboarding-cred-desc">{cred.title}</span>
-                            <div
-                              className="onboarding-cred-status"
-                              style={{
-                                color: cred.verified ? 'var(--status-cleared)' : 'var(--text-muted)',
-                              }}
-                            >
-                              <span>●</span>
-                              <span>{cred.verified ? 'Verified Database Ready' : 'Optional Credential'}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
                   </>
                 )}
 
@@ -440,26 +397,6 @@ export default function OrganizationOnboardingPage() {
                     </div>
                   </div>
                 )}
-              </div>
-            </div>
-
-            {/* Micro Diagnostic: Wearable Ingestion Engine Readiness */}
-            <div className="onboarding-diag-banner">
-              <div className="onboarding-diag-left">
-                <div className="onboarding-diag-icon" aria-hidden="true">
-                  📡
-                </div>
-                <div>
-                  <div className="onboarding-diag-title">
-                    IoT Data Layer Ready for Ingestion
-                  </div>
-                  <div className="onboarding-diag-sub">
-                    WHOOP 4.0, Garmin Connect IQ, Apple HealthKit &amp; Fitbit sync modules primed.
-                  </div>
-                </div>
-              </div>
-              <div className="onboarding-diag-badge">
-                ✓ 4/4 Endpoints Verified
               </div>
             </div>
           </section>
@@ -571,49 +508,6 @@ export default function OrganizationOnboardingPage() {
                     <span>{copied ? '✓ Copied' : '📋 Copy'}</span>
                   </button>
                 </div>
-
-                {/* SVG QR Code */}
-                <div className="onboarding-qr-frame">
-                  <svg fill="currentColor" viewBox="0 0 100 100">
-                    {/* QR Finder Top-Left */}
-                    <rect x="10" y="10" width="24" height="24" rx="2" />
-                    <rect x="14" y="14" width="16" height="16" fill="#F1F5F9" />
-                    <rect x="18" y="18" width="8" height="8" />
-                    {/* QR Finder Top-Right */}
-                    <rect x="66" y="10" width="24" height="24" rx="2" />
-                    <rect x="70" y="14" width="16" height="16" fill="#F1F5F9" />
-                    <rect x="74" y="18" width="8" height="8" />
-                    {/* QR Finder Bottom-Left */}
-                    <rect x="10" y="66" width="24" height="24" rx="2" />
-                    <rect x="14" y="70" width="16" height="16" fill="#F1F5F9" />
-                    <rect x="18" y="74" width="8" height="8" />
-                    {/* Synthetic Data Matrix Points */}
-                    <rect x="42" y="12" width="6" height="6" />
-                    <rect x="52" y="12" width="6" height="6" />
-                    <rect x="42" y="24" width="6" height="12" />
-                    <rect x="52" y="28" width="8" height="6" />
-                    <rect x="12" y="44" width="6" height="6" />
-                    <rect x="22" y="44" width="12" height="6" />
-                    <rect x="40" y="44" width="8" height="8" />
-                    <rect x="54" y="42" width="6" height="12" />
-                    <rect x="66" y="44" width="10" height="6" />
-                    <rect x="82" y="42" width="6" height="8" />
-                    <rect x="12" y="54" width="8" height="6" />
-                    <rect x="26" y="54" width="8" height="6" />
-                    <rect x="42" y="58" width="10" height="6" />
-                    <rect x="60" y="58" width="6" height="12" />
-                    <rect x="74" y="54" width="14" height="6" />
-                    <rect x="42" y="70" width="8" height="8" />
-                    <rect x="56" y="74" width="10" height="6" />
-                    <rect x="70" y="68" width="6" height="12" />
-                    <rect x="82" y="72" width="8" height="16" />
-                    <rect x="42" y="84" width="14" height="6" />
-                    <rect x="62" y="86" width="8" height="4" />
-                  </svg>
-                </div>
-                <span className="onboarding-qr-caption">
-                  Scan with AthleteFit Mobile to join Rugby Squad Roster
-                </span>
               </div>
             </div>
           </aside>
@@ -636,9 +530,6 @@ export default function OrganizationOnboardingPage() {
           </div>
 
           <div className="onboarding-footer-actions">
-            <Link href="/portal/dashboard" className="onboarding-skip-link">
-              Skip to Dashboard
-            </Link>
             <button
               type="button"
               className="onboarding-primary-btn"
@@ -648,8 +539,8 @@ export default function OrganizationOnboardingPage() {
                 {currentStep === 1
                   ? 'Next: Configure Training Presets'
                   : currentStep === 2
-                  ? 'Next: Generate Squad Invite'
-                  : 'Complete Setup & Launch Dashboard'}
+                    ? 'Next: Generate Squad Invite'
+                    : 'Complete Setup & Launch Dashboard'}
               </span>
               <span aria-hidden="true">➔</span>
             </button>
