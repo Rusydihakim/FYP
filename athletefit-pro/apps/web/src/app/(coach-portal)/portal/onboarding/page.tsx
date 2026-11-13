@@ -1,9 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import '../../../../styles/coach-portal/onboarding.css';
+import { createClient } from '../../../../lib/supabase/client';
+import {
+  getCoachOrganizationContext,
+  updateOrganizationSettings,
+} from '@athletefit/database';
 
 interface CredentialOption {
   id: string;
@@ -15,15 +20,36 @@ interface CredentialOption {
 
 export default function OrganizationOnboardingPage() {
   const router = useRouter();
+  const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
-  const [orgName, setOrgName] = useState('Vanguard Rugby Football Club');
+  const [orgName, setOrgName] = useState('');
   const [sportCategory, setSportCategory] = useState('Rugby Union (15s & 7s)');
-  const [coachTitle, setCoachTitle] = useState('Head of Strength & Conditioning / Rugby Performance');
+  const [coachTitle, setCoachTitle] = useState('Head of Strength & Conditioning');
   const [measurementUnit, setMeasurementUnit] = useState<'metric' | 'imperial'>('metric');
   const [restInterval, setRestInterval] = useState<'60s' | '90s' | '120s'>('90s');
-  const [squadCode, setSquadCode] = useState('RUGBY-8492');
+  const [squadCode, setSquadCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadOrg() {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || !active) return;
+      const ctx = await getCoachOrganizationContext(supabase, user.id);
+      if (!active || !ctx.organization) return;
+      setOrganizationId(ctx.organization.id);
+      setOrgName(ctx.organization.name);
+      setSquadCode(ctx.organization.inviteCode);
+    }
+    loadOrg().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [credentials, setCredentials] = useState<CredentialOption[]>([
     {
@@ -66,15 +92,23 @@ export default function OrganizationOnboardingPage() {
     }
   };
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
+    if (organizationId && orgName.trim()) {
+      const supabase = createClient();
+      await updateOrganizationSettings(supabase, organizationId, {
+        name: orgName.trim(),
+        invite_code: squadCode.trim() || undefined,
+      }).catch(() => {});
+    }
     setDraftSaved(true);
     setTimeout(() => setDraftSaved(false), 2500);
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = async () => {
     if (currentStep < 3) {
       setCurrentStep((prev) => (prev + 1) as 1 | 2 | 3);
     } else {
+      await handleSaveDraft();
       router.push('/portal/dashboard');
     }
   };
@@ -232,7 +266,7 @@ export default function OrganizationOnboardingPage() {
                           className="onboarding-input"
                           value={orgName}
                           onChange={(e) => setOrgName(e.target.value)}
-                          placeholder="e.g. Vanguard Rugby Football Club"
+                          placeholder="Enter club or organization name"
                           required
                         />
                       </div>

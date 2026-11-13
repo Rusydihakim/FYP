@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import { updateExecutionFeedback } from '@athletefit/database';
+import { supabase } from '../../lib/supabase';
 import { useTheme } from '../../theme/ThemeContext';
 import {
   AppButton,
@@ -16,10 +18,6 @@ import {
   GradientCard,
   StackHeader,
 } from '../../components/AppPrimitives';
-import {
-  ZoneDistributionBar,
-  ZoneSegment,
-} from '../../components/TelemetryVisuals';
 import { CompletedSessionMetrics } from '../../types/navigation';
 
 interface WorkoutSummaryScreenProps {
@@ -40,63 +38,78 @@ export function WorkoutSummaryScreen({
   onSaveAndReturn,
 }: WorkoutSummaryScreenProps) {
   const { colors } = useTheme();
-  const [selectedRpe, setSelectedRpe] = useState(metrics.rpe);
+  const [selectedRpe, setSelectedRpe] = useState(metrics.rpe || 7);
   const [notes, setNotes] = useState(metrics.coachNotes);
-  const [sharedToast, setSharedToast] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const summaryGrid = [
     {
       label: 'Total Tonnage',
       value: `${metrics.tonnageKg.toLocaleString()} kg`,
-      delta: `+${metrics.tonnageDeltaKg} kg PR`,
+      delta: 'Logged sets volume',
       accent: colors.accentPrimary,
     },
     {
-      label: 'Repeat Sprint Avg',
-      value: `${metrics.sprintAvgSec} s`,
-      delta: 'Top Backline Tier',
+      label: 'Sprint Avg',
+      value: metrics.sprintAvgSec !== null ? `${metrics.sprintAvgSec} s` : '--',
+      delta: metrics.sprintAvgSec !== null ? 'Benchmark captured' : 'No sprint split',
       accent: colors.statusConnected,
     },
     {
       label: 'High-Speed Dist',
       value: `${metrics.highSpeedMeters} m`,
-      delta: '> 5.5 m/s GPS',
+      delta: '> 5.5 m/s effort',
       accent: colors.accentSecondary,
     },
     {
       label: 'Peak Heart Rate',
-      value: `${metrics.peakHr} bpm`,
-      delta: 'Tanaka 96% Max',
+      value: metrics.peakHr > 0 ? `${metrics.peakHr} bpm` : '--',
+      delta: 'Session peak',
       accent: colors.zone5,
     },
     {
       label: 'Zone 5 Effort',
       value: metrics.zone5Label,
-      delta: 'Anaerobic Target',
+      delta: 'Max intensity window',
       accent: colors.zone4,
     },
     {
-      label: 'Collision Ready',
-      value: metrics.collisionReadinessDelta,
-      delta: 'Neck & Trap Primed',
+      label: 'Database Status',
+      value: metrics.executionLogId ? 'Saved' : 'Draft',
+      delta: metrics.collisionReadinessDelta,
       accent: colors.statusConnected,
     },
   ];
 
-  const zoneSegments: ZoneSegment[] = [
-    { zone: 'Z1', label: 'Zone 1 Recovery', minutes: '6:10', pct: 13, color: colors.zone1 },
-    { zone: 'Z2', label: 'Zone 2 Aerobic Base', minutes: '11:20', pct: 24, color: colors.zone23 },
-    { zone: 'Z3', label: 'Zone 3 Tempo', minutes: '10:40', pct: 22, color: colors.accentSecondary },
-    { zone: 'Z4', label: 'Zone 4 Threshold', minutes: '11:36', pct: 24, color: colors.zone4 },
-    { zone: 'Z5', label: 'Zone 5 Maximum', minutes: metrics.zone5Label, pct: 17, color: colors.zone5 },
-  ];
+  const handleSave = async () => {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      if (metrics.executionLogId) {
+        const composed = `RPE ${selectedRpe}/10${notes.trim() ? ` — ${notes.trim()}` : ''}`;
+        await updateExecutionFeedback(supabase, metrics.executionLogId, composed);
+      }
+      onSaveAndReturn(selectedRpe, notes);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save session notes.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgApp }]}>
       <StackHeader
         title="Post-Workout Summary"
         subtitle={metrics.durationLabel}
-        rightSlot={<BadgePill label="Apple Watch Synced" tone="connected" dot />}
+        rightSlot={
+          <BadgePill
+            label={metrics.executionLogId ? 'Synced to DB' : 'Local Draft'}
+            tone={metrics.executionLogId ? 'connected' : 'neutral'}
+            dot
+          />
+        }
       />
 
       <ScrollView
@@ -104,14 +117,27 @@ export function WorkoutSummaryScreen({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.heroBlock}>
-          <BadgePill label="ACHIEVEMENT UNLOCKED" tone="lime" dot />
+          <BadgePill label="SESSION COMPLETED" tone="lime" dot />
           <Text style={[styles.heroTitle, { color: colors.textPrimary }]}>
-            Rugby Session Complete! 🏉⚡
+            Workout Recorded
           </Text>
           <Text style={[styles.heroSub, { color: colors.textMuted }]}>
-            Match Day -3 Velocity Target Achieved
+            Review your recorded load metrics and add RPE feedback for your coaching staff.
           </Text>
         </View>
+
+        {errorMsg ? (
+          <View
+            style={[
+              styles.errorBox,
+              { backgroundColor: colors.dangerBg, borderColor: colors.statusDanger },
+            ]}
+          >
+            <Text style={[styles.errorText, { color: colors.statusDanger }]}>
+              {errorMsg}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.metricGrid}>
           {summaryGrid.map((tile) => (
@@ -134,28 +160,6 @@ export function WorkoutSummaryScreen({
             </View>
           ))}
         </View>
-
-        <GradientCard style={styles.sectionCard}>
-          <View style={styles.rowBetween}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              HR Zone Distribution
-            </Text>
-            <BadgePill label={metrics.durationLabel} tone="violet" />
-          </View>
-          <ZoneDistributionBar segments={zoneSegments} />
-        </GradientCard>
-
-        <GradientCard highlightBorder style={styles.sectionCard}>
-          <View style={styles.rowBetween}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Adaptive Recalibration
-            </Text>
-            <BadgePill label="+12% Recovery Velocity" tone="connected" />
-          </View>
-          <Text style={[styles.insightBody, { color: colors.textMuted }]}>
-            Your heart rate dropped 26 BPM within 60 seconds post-sprint. Tomorrow&apos;s MD-2 CNS taper volume will stay primed for Saturday&apos;s kickoff.
-          </Text>
-        </GradientCard>
 
         <GradientCard style={styles.sectionCard}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
@@ -196,7 +200,7 @@ export function WorkoutSummaryScreen({
             value={notes}
             onChangeText={setNotes}
             multiline
-            placeholder="Left hamstring felt crisp at top-end 40m repeats..."
+            placeholder="Record how you felt during lifts or sprints..."
             placeholderTextColor={colors.textMuted}
             style={[
               styles.notesInput,
@@ -211,18 +215,10 @@ export function WorkoutSummaryScreen({
 
         <View style={styles.actions}>
           <AppButton
-            label="Save & Return to Dashboard  →"
-            onPress={() => onSaveAndReturn(selectedRpe, notes)}
+            label={saving ? 'Saving Feedback...' : 'Save & Return to Dashboard  →'}
+            onPress={handleSave}
+            disabled={saving}
             variant="primary"
-          />
-          <AppButton
-            label={
-              sharedToast
-                ? '✓ Telemetry Card Copied for Coach Zarif'
-                : 'Share Workout Telemetry Card'
-            }
-            onPress={() => setSharedToast(true)}
-            variant="ghost"
           />
         </View>
       </ScrollView>
@@ -245,6 +241,14 @@ const styles = StyleSheet.create({
   },
   heroSub: {
     ...typography.bodyMedium,
+  },
+  errorBox: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
+  errorText: {
+    ...typography.captionBold,
   },
   metricGrid: {
     flexDirection: 'row',
@@ -272,18 +276,8 @@ const styles = StyleSheet.create({
   sectionCard: {
     gap: spacing.md,
   },
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
   sectionTitle: {
     ...typography.heading2,
-  },
-  insightBody: {
-    ...typography.captionLabel,
-    lineHeight: 19,
   },
   rpeRow: {
     flexDirection: 'row',

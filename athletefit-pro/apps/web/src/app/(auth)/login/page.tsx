@@ -1,27 +1,26 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import '../../../styles/auth/login.css';
 import { createClient } from '../../../lib/supabase/client';
 
 type PortalRole = 'athlete' | 'coach';
 
-const DEFAULT_TOTP = ['7', '2', '9', '4', '1', '8'];
 const WAVEFORM_PATH =
   'M 0 45 L 70 45 L 85 30 L 100 58 L 120 45 L 170 45 L 185 10 L 195 82 L 210 32 L 225 45 L 290 45 L 305 28 L 318 60 L 332 45 L 400 45 L 415 8 L 425 84 L 440 28 L 455 45 L 530 45 L 545 32 L 560 56 L 575 45 L 620 45 L 635 12 L 645 80 L 660 30 L 675 45 L 700 45';
 
 export default function UnifiedPortalGatewayPage() {
   const router = useRouter();
   const [role, setRole] = useState<PortalRole>('athlete');
-  const [email, setEmail] = useState<string>('maro.itoje@vanguard-rugby.com');
-  const [password, setPassword] = useState<string>('rugby-telemetry-passkey');
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [totpDigits, setTotpDigits] = useState<string[]>(DEFAULT_TOTP);
+  const [totpDigits, setTotpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(60);
 
-  // 1-minute 2FA token countdown timer
   useEffect(() => {
     const timer = setInterval(() => {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 60));
@@ -33,11 +32,7 @@ export default function UnifiedPortalGatewayPage() {
 
   const handleRoleSwitch = (nextRole: PortalRole) => {
     setRole(nextRole);
-    setEmail(
-      nextRole === 'athlete'
-        ? 'maro.itoje@vanguard-rugby.com'
-        : 'kevin.sinfield@vanguard-rugby.com'
-    );
+    setAuthError(null);
   };
 
   const handleTotpChange = (index: number, value: string) => {
@@ -51,18 +46,34 @@ export default function UnifiedPortalGatewayPage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setAuthError(null);
     setIsLoading(true);
 
     try {
-      if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-        const supabase = createClient();
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) console.warn('Supabase auth notice (using demo routing):', error.message);
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error || !data.user) {
+        setAuthError(error?.message ?? 'Invalid club credentials.');
+        return;
       }
-      router.push(role === 'coach' ? '/portal/dashboard' : '/athlete/dashboard');
-    } catch (err: any) {
-      console.error('Authentication routing error:', err);
-      router.push(role === 'coach' ? '/portal/dashboard' : '/athlete/dashboard');
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.user.id)
+        .maybeSingle();
+
+      const resolvedRole = profile?.role ?? (role === 'coach' ? 'coach' : 'athlete');
+      const isStaff = ['coach', 'head_coach', 'physio', 'admin'].includes(resolvedRole);
+
+      router.push(isStaff ? '/portal/dashboard' : '/athlete/dashboard');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unable to reach authentication service.';
+      setAuthError(message);
     } finally {
       setIsLoading(false);
     }
@@ -72,7 +83,6 @@ export default function UnifiedPortalGatewayPage() {
 
   return (
     <div className="gateway-page">
-      {/* Top Header */}
       <header className="gateway-topbar">
         <div className="gateway-brand-group">
           <div className="gateway-brand-mark">
@@ -88,9 +98,7 @@ export default function UnifiedPortalGatewayPage() {
         </div>
       </header>
 
-      {/* Main Centered Split Grid */}
       <main className="gateway-split-grid">
-        {/* LEFT COLUMN: Telemetry & Performance Showcase */}
         <section className="gateway-showcase">
           <div className="gateway-glow-primary" aria-hidden="true" />
           <div className="gateway-glow-secondary" aria-hidden="true" />
@@ -106,7 +114,6 @@ export default function UnifiedPortalGatewayPage() {
               </p>
             </div>
 
-            {/* Telemetry Card */}
             <div className="gateway-telemetry-card">
               <div className="gateway-telemetry-header">
                 <div className="gateway-telemetry-title-group">
@@ -114,25 +121,24 @@ export default function UnifiedPortalGatewayPage() {
                   <div>
                     <h2 className="gateway-telemetry-title">Squad Neuromuscular &amp; ANS Buffer</h2>
                     <p className="gateway-telemetry-subtitle">
-                      Continuous 250Hz Live Telemetry Matrix (Z1 - Z5 Bio-Rhythm)
+                      Live Supabase Telemetry Synchronization (Z1 - Z5 Bio-Rhythm)
                     </p>
                   </div>
                 </div>
                 <div className="gateway-ingest-badge">
                   <span className="gateway-pulse-dot" aria-hidden="true" />
-                  <span>LIVE INGEST 250Hz</span>
+                  <span>LIVE DB SYNC</span>
                 </div>
               </div>
 
-              {/* Waveform Box */}
               <div className="gateway-waveform-box">
                 <div className="gateway-waveform-meta">
                   <span>VENTRICULAR IMPULSE POLARITY [ECG/ANS]</span>
-                  <span className="gateway-waveform-sync">SYNCHRONIZED (DELTA ±0.04ms)</span>
+                  <span className="gateway-waveform-sync">AUTHENTICATED ACCESS REQUIRED</span>
                 </div>
 
                 <svg className="gateway-waveform-svg" fill="none" preserveAspectRatio="none" role="img" viewBox="0 0 700 90">
-                  <title>Synchronized 250Hz ventricular impulse ECG telemetry waveform</title>
+                  <title>Telemetry ECG reference waveform</title>
                   <line className="gateway-waveform-gridline" x1="0" x2="700" y1="22.5" y2="22.5" />
                   <line className="gateway-waveform-gridline" x1="0" x2="700" y1="45" y2="45" />
                   <line className="gateway-waveform-gridline" x1="0" x2="700" y1="67.5" y2="67.5" />
@@ -141,76 +147,24 @@ export default function UnifiedPortalGatewayPage() {
                 </svg>
 
                 <div className="gateway-waveform-meta">
-                  <span>● Zone 1: Rest &amp; Vagal Dominance</span>
-                  <span>Squad Average: Z2 Taper Zone</span>
-                  <span className="gateway-waveform-peak">Peak Influx: 168.2 BPM</span>
-                </div>
-              </div>
-
-              {/* KPI Matrix Grid */}
-              <div className="gateway-kpi-grid">
-                <div className="gateway-kpi-tile">
-                  <span className="gateway-kpi-label">Recovery Score</span>
-                  <div className="gateway-kpi-value gateway-kpi-value--cleared">78%</div>
-                  <span className="gateway-kpi-trend">● Prime Band</span>
-                </div>
-                <div className="gateway-kpi-tile">
-                  <span className="gateway-kpi-label">Resting HR</span>
-                  <div className="gateway-kpi-value">50<span className="gateway-kpi-unit">bpm</span></div>
-                  <span className="gateway-kpi-trend gateway-kpi-trend--accent">-2 bpm vs base</span>
-                </div>
-                <div className="gateway-kpi-tile">
-                  <span className="gateway-kpi-label">HRV (rMSSD)</span>
-                  <div className="gateway-kpi-value gateway-kpi-value--accent">88<span className="gateway-kpi-unit">ms</span></div>
-                  <span className="gateway-kpi-trend">High Baseline</span>
-                </div>
-                <div className="gateway-kpi-tile">
-                  <span className="gateway-kpi-label">ACWR Load</span>
-                  <div className="gateway-kpi-value">1.18</div>
-                  <span className="gateway-kpi-trend">Sweet Spot</span>
-                </div>
-                <div className="gateway-kpi-tile">
-                  <span className="gateway-kpi-label">Front-Row Neck</span>
-                  <div className="gateway-kpi-value gateway-kpi-value--orchid">420<span className="gateway-kpi-unit">N</span></div>
-                  <span className="gateway-kpi-trend">RTP Stage 4</span>
-                </div>
-              </div>
-
-              {/* Sensor Fleet Bar */}
-              <div className="gateway-sensor-bar">
-                <span className="gateway-kpi-label">Active Sensor Fleet:</span>
-                <div className="gateway-sensor-list">
-                  <div className="gateway-sensor-chip">
-                    <span className="gateway-pulse-dot" aria-hidden="true" />
-                    <span>WHOOP 4.0</span>
-                    <span className="gateway-sensor-chip__meta">(98% Live)</span>
-                  </div>
-                  <div className="gateway-sensor-chip">
-                    <span className="gateway-brand-dot" aria-hidden="true" />
-                    <span>Catapult S7</span>
-                    <span className="gateway-sensor-chip__meta">(Dock Ingested)</span>
-                  </div>
-                  <div className="gateway-sensor-chip">
-                    <span className="gateway-sensor-chip__meta">● Apex GPS Pod (Standby)</span>
-                  </div>
+                  <span>● Zone 1–5 HR Architecture</span>
+                  <span>Wearable Webhook Ready</span>
+                  <span className="gateway-waveform-peak">RLS Protected Vault</span>
                 </div>
               </div>
             </div>
 
-            {/* Compliance Footnote */}
             <footer className="gateway-compliance-footer">
               <div className="gateway-compliance-cert">
                 <span aria-hidden="true">✓</span>
-                <span>World Rugby Concussion Protocol Tier-1 Certified</span>
+                <span>World Rugby Concussion Protocol Tier-1 Ready</span>
               </div>
             </footer>
           </div>
         </section>
 
-        {/* RIGHT COLUMN: Authentication Console */}
         <section className="gateway-auth-panel">
           <div className="gateway-auth-container">
-            {/* Brand Logo Presentation Card */}
             <div className="gateway-brand-card">
               <img
                 src="/assets/logo.jpg"
@@ -228,7 +182,6 @@ export default function UnifiedPortalGatewayPage() {
               </div>
             </div>
 
-            {/* Role Switcher */}
             <div className="gateway-role-switcher" role="group" aria-label="Portal Role Selection">
               <button
                 type="button"
@@ -252,7 +205,6 @@ export default function UnifiedPortalGatewayPage() {
               </button>
             </div>
 
-            {/* Form Header */}
             <div className="gateway-form-header">
               <div className="gateway-accreditation-tag" data-role={role}>
                 <span className="gateway-pulse-dot" aria-hidden="true" />
@@ -268,16 +220,31 @@ export default function UnifiedPortalGatewayPage() {
               </p>
             </div>
 
-            {/* Authentication Form */}
+            {authError ? (
+              <div
+                role="alert"
+                style={{
+                  padding: '0.75rem 1rem',
+                  borderRadius: 'var(--radius-md)',
+                  backgroundColor: 'rgba(248, 113, 113, 0.14)',
+                  border: '1px solid var(--status-critical)',
+                  color: 'var(--status-critical)',
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                }}
+              >
+                {authError}
+              </div>
+            ) : null}
+
             <form className="gateway-form" action="/login" method="POST" onSubmit={handleSubmit}>
-              {/* Email Field */}
               <div className="gateway-field-group">
                 <div className="gateway-label-row">
                   <label className="gateway-label" htmlFor="user-email">
                     Club Domain ID / Squad Email
                   </label>
                   <span className="gateway-domain-badge" data-role={role}>
-                    {isAthlete ? '@vanguard-rugby.com' : 'STAFF-AUTH: ELEVATED'}
+                    {isAthlete ? 'ATHLETE AUTH' : 'STAFF-AUTH: ELEVATED'}
                   </span>
                 </div>
                 <div className="gateway-input-wrapper">
@@ -289,7 +256,7 @@ export default function UnifiedPortalGatewayPage() {
                     className="gateway-input"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={isAthlete ? 'athlete.number@vanguard-rugby.com' : 'coach.staff@vanguard-rugby.com'}
+                    placeholder={isAthlete ? 'athlete@club.com' : 'coach@club.com'}
                     autoComplete="username"
                     autoCorrect="off"
                     autoCapitalize="off"
@@ -299,15 +266,11 @@ export default function UnifiedPortalGatewayPage() {
                 </div>
               </div>
 
-              {/* Password Field */}
               <div className="gateway-field-group">
                 <div className="gateway-label-row">
                   <label className="gateway-label" htmlFor="user-pass">
                     Master Password / Passkey
                   </label>
-                  <a className="gateway-forgot-link" href="#forgot-credentials">
-                    Forgot credentials?
-                  </a>
                 </div>
                 <div className="gateway-input-wrapper">
                   <span className="gateway-input-icon" aria-hidden="true">🔑</span>
@@ -318,6 +281,7 @@ export default function UnifiedPortalGatewayPage() {
                     className="gateway-input gateway-input--password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password"
                     autoComplete="current-password"
                     required
                   />
@@ -333,71 +297,36 @@ export default function UnifiedPortalGatewayPage() {
                 </div>
               </div>
 
-              {/* Dynamic Role Secondary Auth */}
-              {isAthlete ? (
-                <div className="gateway-secondary-box">
-                  <div className="gateway-secondary-header">
-                    <span className="gateway-secondary-title">
-                      <span aria-hidden="true">🫆</span>
-                      <span>Fast Re-Auth with Biometric Passkey</span>
-                    </span>
-                    <span className="gateway-secondary-status">Hardware Ready</span>
-                  </div>
-                  <p className="gateway-secondary-desc">
-                    Registered via Apple TouchID or Android Biometric Secure Enclave on this squad device.
-                  </p>
-                </div>
-              ) : (
+              {!isAthlete ? (
                 <fieldset className="gateway-secondary-box gateway-secondary-fieldset">
                   <div className="gateway-secondary-header">
                     <legend className="gateway-secondary-title">
                       <span aria-hidden="true">🛡️</span>
-                      <span>Staff 2FA Dynamic Token</span>
+                      <span>Staff 2FA Token (Optional)</span>
                     </legend>
                     <span className="gateway-secondary-status gateway-secondary-status--timer">
                       <span className="gateway-pulse-dot" aria-hidden="true" />
-                      <span>Expires: {formattedTimer}</span>
+                      <span>Window: {formattedTimer}</span>
                     </span>
                   </div>
-                  <p id="totp-instructions" className="gateway-secondary-desc">
-                    Enter 6-digit TOTP from your YubiKey or authenticator app:
-                  </p>
-                  <div className="gateway-totp-grid" role="group" aria-describedby="totp-instructions">
+                  <div className="gateway-totp-grid" role="group" aria-label="2FA token digits">
                     {totpDigits.map((digit, index) => (
                       <input
                         key={index}
                         name={`totpDigit${index + 1}`}
                         type="text"
                         inputMode="numeric"
-                        pattern="[0-9]"
                         maxLength={1}
-                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
                         aria-label={`2FA digit ${index + 1} of 6`}
                         className="gateway-totp-input"
                         value={digit}
                         onChange={(e) => handleTotpChange(index, e.target.value)}
-                        required
                       />
                     ))}
                   </div>
                 </fieldset>
-              )}
+              ) : null}
 
-              {/* Remember Checkbox */}
-              <div className="gateway-remember-row">
-                <input
-                  id="remember-terminal"
-                  name="rememberTerminal"
-                  type="checkbox"
-                  className="gateway-checkbox"
-                  defaultChecked
-                />
-                <label htmlFor="remember-terminal">
-                  Remember this terminal for 30 days (Authorized Bio-Lab Workstation)
-                </label>
-              </div>
-
-              {/* Submit Button */}
               <button
                 type="submit"
                 className="gateway-submit-btn"
@@ -409,7 +338,7 @@ export default function UnifiedPortalGatewayPage() {
                     ? 'Authenticating...'
                     : isAthlete
                       ? 'Enter AthleteFit Pro Portal'
-                      : 'Verify Staff 2FA & Launch Command'}
+                      : 'Sign In to Staff Command'}
                 </span>
                 <span aria-hidden="true">➔</span>
               </button>

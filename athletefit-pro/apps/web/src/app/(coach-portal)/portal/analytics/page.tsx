@@ -1,12 +1,72 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import '../../../../styles/coach-portal/analytics.css';
+import { createClient } from '../../../../lib/supabase/client';
+import { getSquadTelemetryOverview } from '@athletefit/database';
+
+type OverviewData = Awaited<ReturnType<typeof getSquadTelemetryOverview>>;
+
+function buildPolylinePath(values: number[], width = 800, height = 240): string {
+  if (values.length === 0) return `M0,${height - 20} L${width},${height - 20}`;
+  if (values.length === 1) {
+    const y = Math.round(height - Math.min(height - 30, (values[0] / 1000) * (height - 40)) - 20);
+    return `M0,${y} L${width},${y}`;
+  }
+  const maxVal = Math.max(...values, 800);
+  const stepX = width / (values.length - 1);
+  return values
+    .map((val, idx) => {
+      const x = Math.round(idx * stepX);
+      const y = Math.round(height - 20 - (val / maxVal) * (height - 50));
+      return `${idx === 0 ? 'M' : 'L'}${x},${y}`;
+    })
+    .join(' ');
+}
 
 export default function SquadTelemetryAnalyticsPage() {
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) return;
+        const overview = await getSquadTelemetryOverview(supabase, user.id);
+        if (active) setData(overview);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const wearablesByProvider = (provider: string) => {
+    const rows = (data?.wearables ?? []).filter((w) => w.provider === provider);
+    const activeCount = rows.filter((w) => w.is_active && (w.consecutive_sync_failures ?? 0) === 0).length;
+    const staleCount = rows.filter((w) => (w.consecutive_sync_failures ?? 0) > 0).length;
+    const latestSync = rows
+      .map((w) => w.last_synced_at)
+      .filter(Boolean)
+      .sort()
+      .reverse()[0];
+    return { total: rows.length, activeCount, staleCount, latestSync };
+  };
+
+  const whoop = wearablesByProvider('whoop');
+  const apple = wearablesByProvider('apple_health');
+  const garmin = wearablesByProvider('garmin');
+
   return (
     <div className="analytics-container">
-      {/* Header */}
       <div className="analytics-header">
         <div>
           <span className="analytics-screen-tag">
@@ -14,67 +74,82 @@ export default function SquadTelemetryAnalyticsPage() {
           </span>
           <h1 className="analytics-title">Squad Biometric Analytics</h1>
         </div>
-
-        <button type="button" className="analytics-export-btn">
-          📥 Export CSV / Sports Science Audit
-        </button>
       </div>
 
-      {/* Comparative Telemetry Overlay Canvas */}
       <section className="analytics-card">
         <div className="analytics-card-header">
           <div>
             <h2 className="analytics-card-title">
-              High-Speed Running (HSR &gt; 5.5 m/s) vs. Heart Rate Recovery
+              High-Speed Running (HSR &gt; 5.5 m/s) Unit Comparison
             </h2>
             <p className="analytics-card-subtitle">
-              Multi-Player Overlay (Forwards Pack vs Backline Engine)
+              Computed from live Supabase workout_execution_logs
             </p>
           </div>
           <div className="analytics-legend">
-            <span className="analytics-legend--backline">● Backline Avg (720m)</span>
-            <span className="analytics-legend--forwards">● Forwards Pack Avg (380m)</span>
+            <span className="analytics-legend--backline">
+              ● Backline Avg ({data?.backsAvgHsr ?? 0}m)
+            </span>
+            <span className="analytics-legend--forwards">
+              ● Forwards Pack Avg ({data?.forwardsAvgHsr ?? 0}m)
+            </span>
           </div>
         </div>
 
-        {/* Mock Visual Waveform Graphic */}
         <div className="analytics-waveform-box">
-          <svg className="analytics-waveform-svg" viewBox="0 0 800 240" preserveAspectRatio="none">
-            <path
-              d="M0,180 Q100,60 200,120 T400,90 T600,150 T800,40"
-              fill="none"
-              stroke="var(--color-volt-lime)"
-              strokeWidth="3"
-            />
-            <path
-              d="M0,200 Q150,140 300,170 T500,120 T700,180 T800,110"
-              fill="none"
-              stroke="var(--color-electric-orchid)"
-              strokeWidth="2.5"
-              strokeDasharray="4,4"
-            />
-          </svg>
+          {loading ? (
+            <p style={{ padding: '1rem', color: 'var(--text-muted)' }}>
+              Loading telemetry overlay from database...
+            </p>
+          ) : (
+            <svg className="analytics-waveform-svg" viewBox="0 0 800 240" preserveAspectRatio="none">
+              <path
+                d={buildPolylinePath(data?.backsSeries ?? [])}
+                fill="none"
+                stroke="var(--color-volt-lime)"
+                strokeWidth="3"
+              />
+              <path
+                d={buildPolylinePath(data?.forwardsSeries ?? [])}
+                fill="none"
+                stroke="var(--color-electric-orchid)"
+                strokeWidth="2.5"
+                strokeDasharray="4,4"
+              />
+            </svg>
+          )}
         </div>
       </section>
 
-      {/* Device Health & API Ingestion Stream */}
       <section className="analytics-card">
         <h2 className="analytics-card-title">IoT Wearable Fleet Health</h2>
         <div className="analytics-fleet-grid">
           <div className="analytics-fleet-card">
-            <div className="analytics-fleet-name">WHOOP 4.0 Fleet</div>
-            <div className="analytics-fleet-count analytics-fleet-count--cleared">18 / 18 Active</div>
-            <div className="analytics-fleet-meta">Last sync: 4 mins ago</div>
+            <div className="analytics-fleet-name">WHOOP Cloud Fleet</div>
+            <div className="analytics-fleet-count analytics-fleet-count--cleared">
+              {whoop.activeCount} / {whoop.total} Active
+            </div>
+            <div className="analytics-fleet-meta">
+              {whoop.latestSync ? `Last sync: ${new Date(whoop.latestSync).toLocaleString()}` : 'No syncs recorded'}
+            </div>
           </div>
           <div className="analytics-fleet-card">
-            <div className="analytics-fleet-name">Apple Watch Ultra</div>
-            <div className="analytics-fleet-count analytics-fleet-count--cleared">12 / 12 Active</div>
-            <div className="analytics-fleet-meta">HealthKit Pod Sync OK</div>
+            <div className="analytics-fleet-name">Apple HealthKit Pods</div>
+            <div className="analytics-fleet-count analytics-fleet-count--cleared">
+              {apple.activeCount} / {apple.total} Active
+            </div>
+            <div className="analytics-fleet-meta">
+              {apple.latestSync ? `Last sync: ${new Date(apple.latestSync).toLocaleString()}` : 'No syncs recorded'}
+            </div>
           </div>
           <div className="analytics-fleet-card">
-            <div className="analytics-fleet-name">Garmin HRM-Pro</div>
-            <div className="analytics-fleet-count analytics-fleet-count--modified">4 Active / 1 Stale</div>
-            <div className="analytics-fleet-meta analytics-fleet-meta--alert">Sync reminder queued</div>
+            <div className="analytics-fleet-name">Garmin Connect IQ</div>
+            <div className="analytics-fleet-count analytics-fleet-count--modified">
+              {garmin.activeCount} Active / {garmin.staleCount} Stale
+            </div>
+            <div className="analytics-fleet-meta">
+              {garmin.latestSync ? `Last sync: ${new Date(garmin.latestSync).toLocaleString()}` : 'No syncs recorded'}
+            </div>
           </div>
         </div>
       </section>

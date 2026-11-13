@@ -1,26 +1,105 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import '../../../../styles/coach-portal/messages.css';
+import { createClient } from '../../../../lib/supabase/client';
+import {
+  getAthleteFullDetail,
+  getChatThreadsForUser,
+  getThreadMessages,
+  sendThreadMessage,
+  type ChatThreadSummary,
+} from '@athletefit/database';
+
+interface MessageRow {
+  id: string;
+  sender_id: string;
+  message_text: string;
+  created_at: string | null;
+}
 
 export default function CoachMessagesPage() {
-  const [selectedPlayer, setSelectedPlayer] = useState('Maro Itoje');
-  const [messages, setMessages] = useState([
-    { sender: 'coach', text: 'Maro, check your hip height on the scrum cadence drills today. Frame 01:24 shows 4 degrees drift.', time: '09:15 AM' },
-    { sender: 'athlete', text: 'Understood coach. Reviewed the clip with scrum physio, keeping core locked.', time: '09:32 AM' },
-  ]);
+  const [userId, setUserId] = useState<string>('');
+  const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
+  const [selectedThread, setSelectedThread] = useState<ChatThreadSummary | null>(null);
+  const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [playerContext, setPlayerContext] = useState<{
+    readiness: number | null;
+    contactCleared: boolean;
+    microcycle: string;
+  }>({ readiness: null, contactCleared: true, microcycle: '—' });
   const [inputText, setInputText] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  const handleSend = (e: React.FormEvent) => {
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user || !active) return;
+        setUserId(user.id);
+        const list = await getChatThreadsForUser(supabase, user.id, true);
+        if (!active) return;
+        setThreads(list);
+        if (list.length > 0) {
+          setSelectedThread(list[0]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedThread) return;
+    let active = true;
+    async function loadThread() {
+      const supabase = createClient();
+      const [msgs, detail] = await Promise.all([
+        getThreadMessages(supabase, selectedThread!.id),
+        getAthleteFullDetail(supabase, selectedThread!.athleteId),
+      ]);
+      if (!active) return;
+      setMessages(msgs);
+      const latestLog = detail.readinessLogs[0];
+      const openHold = detail.injuries.some(
+        (inj) => inj.cleared_at === null && inj.contact_cleared === false
+      );
+      setPlayerContext({
+        readiness: latestLog?.recovery_score ?? null,
+        contactCleared: !openHold,
+        microcycle: detail.scheduledWorkouts[0]?.microcycle_day ?? 'Unscheduled',
+      });
+    }
+    loadThread();
+    return () => {
+      active = false;
+    };
+  }, [selectedThread]);
+
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
-    setMessages([...messages, { sender: 'coach', text: inputText, time: 'Just now' }]);
+    if (!inputText.trim() || !selectedThread || !userId) return;
+    const supabase = createClient();
+    const sent = await sendThreadMessage(supabase, {
+      threadId: selectedThread.id,
+      senderId: userId,
+      messageText: inputText.trim(),
+      msgType: 'coach_macro',
+    });
+    setMessages((prev) => [...prev, sent]);
     setInputText('');
   };
 
   return (
     <div className="messages-container">
-      {/* Header */}
       <div className="messages-header">
         <span className="messages-screen-tag">
           [SCREEN W-08] COACH COMMUNICATION &amp; VIDEO REVIEW HUB
@@ -28,85 +107,103 @@ export default function CoachMessagesPage() {
         <h1 className="messages-title">Squad Video &amp; Feedback Desk</h1>
       </div>
 
-      {/* Split-Pane Chat & Video Scrubbing Layout */}
       <div className="messages-grid">
-        {/* Left: Player Roster Messages */}
         <section className="messages-card">
-          <h2 className="messages-card-title">Squad Threads</h2>
+          <h2 className="messages-card-title">Squad Threads ({threads.length})</h2>
           <div className="messages-threads-list">
-            {['Maro Itoje', 'Ellis Genge', 'Marcus Smith', 'Tommy Freeman'].map((player) => (
-              <button
-                key={player}
-                type="button"
-                onClick={() => setSelectedPlayer(player)}
-                className={`messages-player-btn ${selectedPlayer === player ? 'messages-player-btn--active' : ''}`}
-              >
-                {player}
-              </button>
-            ))}
+            {loading ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+                Loading threads...
+              </p>
+            ) : threads.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+                No athlete threads in database.
+              </p>
+            ) : (
+              threads.map((thread) => (
+                <button
+                  key={thread.id}
+                  type="button"
+                  onClick={() => setSelectedThread(thread)}
+                  className={`messages-player-btn ${selectedThread?.id === thread.id ? 'messages-player-btn--active' : ''}`}
+                >
+                  {thread.counterpartName}
+                </button>
+              ))
+            )}
           </div>
         </section>
 
-        {/* Center: Conversation & Video Scrubbing */}
         <section className="messages-card messages-chat-card">
           <div>
             <div className="messages-chat-header">
-              <h2 className="messages-chat-title">Thread: {selectedPlayer}</h2>
-              <span className="messages-chat-status">● Connected</span>
+              <h2 className="messages-chat-title">
+                Thread: {selectedThread?.counterpartName ?? 'Select Player'}
+              </h2>
+              <span className="messages-chat-status">● Supabase Live</span>
             </div>
 
-            {/* Video Scrub Mock */}
-            <div className="messages-video-mock">
-              <span className="messages-video-icon">📹</span>
-              <span className="messages-video-desc">
-                Scrum Engagement Clip (1080p 60fps) — Frame 01:24
-              </span>
-            </div>
-
-            {/* Message History */}
             <div className="messages-history">
-              {messages.map((m, idx) => (
-                <div
-                  key={idx}
-                  className={`messages-bubble ${m.sender === 'coach' ? 'messages-bubble--coach' : 'messages-bubble--athlete'}`}
-                >
-                  <p>{m.text}</p>
-                  <span className="messages-time">{m.time}</span>
-                </div>
-              ))}
+              {messages.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+                  No messages in this thread yet.
+                </p>
+              ) : (
+                messages.map((m) => {
+                  const isCoach = m.sender_id === userId;
+                  return (
+                    <div
+                      key={m.id}
+                      className={`messages-bubble ${isCoach ? 'messages-bubble--coach' : 'messages-bubble--athlete'}`}
+                    >
+                      <p>{m.message_text}</p>
+                      <span className="messages-time">
+                        {m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 
-          {/* Form */}
           <form onSubmit={handleSend} className="messages-form">
             <input
               type="text"
-              placeholder={`Send instructions or macro to ${selectedPlayer}...`}
+              placeholder={
+                selectedThread
+                  ? `Send instructions to ${selectedThread.counterpartName}...`
+                  : 'Select an athlete thread...'
+              }
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              disabled={!selectedThread}
               className="messages-input"
             />
-            <button type="submit" className="messages-send-btn">
+            <button type="submit" disabled={!selectedThread} className="messages-send-btn">
               Send
             </button>
           </form>
         </section>
 
-        {/* Right: Quick Player Context Card */}
         <section className="messages-card">
           <h2 className="messages-card-title">Player Context</h2>
           <div className="messages-context-list">
             <div className="messages-context-item">
               <span className="messages-context-label">Readiness Score: </span>
-              <strong>94% (Optimal)</strong>
+              <strong>
+                {playerContext.readiness !== null ? `${playerContext.readiness}%` : 'No log'}
+              </strong>
             </div>
             <div className="messages-context-item">
               <span className="messages-context-label">Contact Status: </span>
-              <strong>Full Clearance</strong>
+              <strong>
+                {playerContext.contactCleared ? 'Full Clearance' : 'Non-Contact Hold'}
+              </strong>
             </div>
             <div className="messages-context-item">
               <span className="messages-context-label">Target Microcycle: </span>
-              <strong>MD-2 Taper</strong>
+              <strong>{playerContext.microcycle}</strong>
             </div>
           </div>
         </section>

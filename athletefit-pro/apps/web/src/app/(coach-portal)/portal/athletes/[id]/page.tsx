@@ -1,16 +1,98 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import '../../../../../styles/coach-portal/athlete-profile.css';
+import { createClient } from '../../../../../lib/supabase/client';
+import {
+  getAthleteFullDetail,
+  toggleAthleteContactClearance,
+} from '@athletefit/database';
 
-export default function AthleteInspectionPage({ params }: { params: { id: string } }) {
+type DetailPayload = Awaited<ReturnType<typeof getAthleteFullDetail>>;
+
+function formatDurationSeconds(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')} min`;
+}
+
+export default function AthleteInspectionPage() {
+  const params = useParams<{ id: string }>();
+  const athleteId = params?.id ?? '';
+
   const [activeTab, setActiveTab] = useState<'biometrics' | 'injuries' | 'workouts'>('biometrics');
-  const [contactCleared, setContactCleared] = useState(true);
+  const [detail, setDetail] = useState<DetailPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toggling, setToggling] = useState(false);
+
+  const loadDetail = async () => {
+    if (!athleteId) return;
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const res = await getAthleteFullDetail(supabase, athleteId);
+      setDetail(res);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDetail();
+  }, [athleteId]);
+
+  const openHold = (detail?.injuries ?? []).find(
+    (inj) => inj.cleared_at === null && inj.contact_cleared === false
+  );
+  const contactCleared = !openHold;
+
+  const handleToggleContact = async () => {
+    if (!athleteId || toggling) return;
+    setToggling(true);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+      await toggleAthleteContactClearance(supabase, athleteId, user.id, !contactCleared);
+      await loadDetail();
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="athlete-container">
+        <p style={{ color: 'var(--text-muted)' }}>Loading athlete telemetry from Supabase...</p>
+      </div>
+    );
+  }
+
+  if (!detail?.profile) {
+    return (
+      <div className="athlete-container">
+        <Link href="/portal/dashboard" className="athlete-back-link">
+          ← Squad Roster
+        </Link>
+        <p style={{ color: 'var(--text-muted)' }}>Athlete record not found in database.</p>
+      </div>
+    );
+  }
+
+  const latestReadiness = detail.readinessLogs[0] ?? null;
+  const latestBenchmark = detail.benchmarks[0] ?? null;
+  const latestExecution = detail.executionLogs[0] ?? null;
+  const zoneSamples = detail.telemetrySamples;
+  const z1Count = zoneSamples.filter((s) => (s.hr_zone ?? 0) <= 2).length;
+  const z4Count = zoneSamples.filter((s) => s.hr_zone === 4).length;
+  const z5Count = zoneSamples.filter((s) => s.hr_zone === 5).length;
 
   return (
     <div className="athlete-container">
-      {/* Top Header */}
       <div className="athlete-header">
         <div>
           <span className="athlete-screen-tag">
@@ -20,7 +102,10 @@ export default function AthleteInspectionPage({ params }: { params: { id: string
             <Link href="/portal/dashboard" className="athlete-back-link">
               ← Squad Roster
             </Link>
-            <h1 className="athlete-name">Maro Itoje #4</h1>
+            <h1 className="athlete-name">
+              {detail.profile.full_name}
+              {detail.squadMember?.jersey_number ? ` #${detail.squadMember.jersey_number}` : ''}
+            </h1>
             <span
               className={`athlete-status-badge ${
                 contactCleared ? 'athlete-status-badge--cleared' : 'athlete-status-badge--critical'
@@ -34,10 +119,15 @@ export default function AthleteInspectionPage({ params }: { params: { id: string
         <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
           <button
             type="button"
-            onClick={() => setContactCleared(!contactCleared)}
+            disabled={toggling}
+            onClick={handleToggleContact}
             className="athlete-action-btn"
           >
-            {contactCleared ? '🚫 Place on Non-Contact Hold' : '✅ Clear for Contact'}
+            {toggling
+              ? 'Updating...'
+              : contactCleared
+                ? '🚫 Place on Non-Contact Hold'
+                : '✅ Clear for Contact'}
           </button>
           <Link href="/portal/messages" className="athlete-msg-btn">
             💬 Direct Message
@@ -45,31 +135,48 @@ export default function AthleteInspectionPage({ params }: { params: { id: string
         </div>
       </div>
 
-      {/* Athlete Header Card */}
       <section className="athlete-summary-card">
         <div className="athlete-summary-metric">
           <div className="athlete-metric-label">Positional Unit</div>
-          <div className="athlete-metric-value">Forwards • Lock / Second Row</div>
-        </div>
-        <div className="athlete-summary-metric">
-          <div className="athlete-metric-label">Body Mass / Height</div>
-          <div className="athlete-metric-value">115 kg • 195 cm (BMI 30.2)</div>
-        </div>
-        <div className="athlete-summary-metric">
-          <div className="athlete-metric-label">HRV (rMSSD) / Baseline</div>
-          <div className="athlete-metric-value" style={{ fontFamily: 'var(--font-mono)', color: 'var(--status-cleared)' }}>
-            88 ms <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>(+8% vs avg)</span>
+          <div className="athlete-metric-value">
+            {detail.athleteProfile?.position_group === 'forwards' ? 'Forwards' : 'Backs'} •{' '}
+            {detail.athleteProfile?.primary_position ?? detail.squadMember?.position_title ?? 'Squad'}
           </div>
         </div>
         <div className="athlete-summary-metric">
-          <div className="athlete-metric-label">Bronco Test (1.2 km)</div>
+          <div className="athlete-metric-label">Body Mass / Height</div>
+          <div className="athlete-metric-value">
+            {detail.athleteProfile
+              ? `${detail.athleteProfile.weight_kg} kg • ${detail.athleteProfile.height_cm} cm (BMI ${detail.athleteProfile.bmi ?? '—'})`
+              : 'Not recorded'}
+          </div>
+        </div>
+        <div className="athlete-summary-metric">
+          <div className="athlete-metric-label">HRV (rMSSD) / Readiness</div>
+          <div
+            className="athlete-metric-value"
+            style={{ fontFamily: 'var(--font-mono)', color: 'var(--status-cleared)' }}
+          >
+            {latestReadiness?.hrv_rmssd ? `${latestReadiness.hrv_rmssd} ms` : '—'}{' '}
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              ({latestReadiness?.recovery_score !== null && latestReadiness?.recovery_score !== undefined
+                ? `${latestReadiness.recovery_score}% Score`
+                : 'No log'})
+            </span>
+          </div>
+        </div>
+        <div className="athlete-summary-metric">
+          <div className="athlete-metric-label">
+            {latestBenchmark?.test_type ?? 'Rugby Benchmark'}
+          </div>
           <div className="athlete-metric-value" style={{ fontFamily: 'var(--font-mono)' }}>
-            4:38 min <span style={{ fontSize: '0.75rem', color: 'var(--accent-primary)' }}>(Club Top 10%)</span>
+            {latestBenchmark?.result_seconds
+              ? formatDurationSeconds(Number(latestBenchmark.result_seconds))
+              : 'No benchmark logged'}
           </div>
         </div>
       </section>
 
-      {/* Tabs */}
       <div className="athlete-tabs-bar">
         {[
           { key: 'biometrics', label: 'Heart Rate & Strain Telemetry' },
@@ -79,7 +186,7 @@ export default function AthleteInspectionPage({ params }: { params: { id: string
           <button
             key={t.key}
             type="button"
-            onClick={() => setActiveTab(t.key as any)}
+            onClick={() => setActiveTab(t.key as 'biometrics' | 'injuries' | 'workouts')}
             className={`athlete-tab-btn ${activeTab === t.key ? 'athlete-tab-btn--active' : ''}`}
           >
             {t.label}
@@ -87,23 +194,30 @@ export default function AthleteInspectionPage({ params }: { params: { id: string
         ))}
       </div>
 
-      {/* Tab Panels */}
       <div className="athlete-tab-content">
         {activeTab === 'biometrics' && (
           <div>
-            <h3 className="athlete-section-title">250Hz Ingestion Curve (Z1 to Z5 Zone Distribution)</h3>
+            <h3 className="athlete-section-title">
+              Telemetry Ingestion Summary ({zoneSamples.length} recent samples)
+            </h3>
             <div className="athlete-zones-grid">
               <div className="athlete-zone-card">
-                <div className="athlete-zone-label">Zone 1 (Recovery)</div>
-                <div className="athlete-zone-value">42 mins</div>
+                <div className="athlete-zone-label">Recovery Zones (Z1–Z2)</div>
+                <div className="athlete-zone-value">{z1Count} samples</div>
               </div>
               <div className="athlete-zone-card">
-                <div className="athlete-zone-label">Zone 4 (Threshold)</div>
-                <div className="athlete-zone-value" style={{ color: 'var(--accent-secondary)' }}>18 mins</div>
+                <div className="athlete-zone-label">Threshold (Z4)</div>
+                <div className="athlete-zone-value" style={{ color: 'var(--accent-secondary)' }}>
+                  {z4Count} samples
+                </div>
               </div>
               <div className="athlete-zone-card">
-                <div className="athlete-zone-label">Zone 5 (Max Capacity)</div>
-                <div className="athlete-zone-value" style={{ color: 'var(--accent-primary)' }}>6 mins</div>
+                <div className="athlete-zone-label">Zone 5 (Latest Execution)</div>
+                <div className="athlete-zone-value" style={{ color: 'var(--accent-primary)' }}>
+                  {latestExecution?.zone5_duration_seconds
+                    ? `${Math.round(latestExecution.zone5_duration_seconds / 60)} mins (${z5Count} live pts)`
+                    : `${z5Count} samples`}
+                </div>
               </div>
             </div>
           </div>
@@ -112,28 +226,53 @@ export default function AthleteInspectionPage({ params }: { params: { id: string
         {activeTab === 'injuries' && (
           <div>
             <h3 className="athlete-section-title">Return to Play Protocol Tracker</h3>
-            <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-              Last concussion screening: 14 Oct 2026. Neck strength baseline: 42 kg isometric tension (Pass).
-            </p>
-            <div className="athlete-rtp-banner">
-              Stage 6 Complete: Full Contact Scrimmage Permitted
-            </div>
+            {detail.injuries.length === 0 ? (
+              <div className="athlete-rtp-banner">
+                No injury flags recorded • Full Contact Cleared
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {detail.injuries.map((inj) => (
+                  <div
+                    key={inj.id}
+                    className="athlete-rtp-banner"
+                    style={
+                      inj.contact_cleared === false
+                        ? { borderColor: 'var(--status-critical)', color: 'var(--status-critical)' }
+                        : undefined
+                    }
+                  >
+                    <strong>{inj.injury_name}</strong> ({inj.body_part}) — {inj.rtp_stage}
+                    {inj.notes ? ` • ${inj.notes}` : ''}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {activeTab === 'workouts' && (
           <div>
-            <h3 className="athlete-section-title">Assigned Microcycle Session: MD-2 Explosive Power</h3>
-            <ul className="athlete-workout-list">
-              <li className="athlete-workout-item">
-                <span>Power Clean from Hang</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>4 sets × 3 reps @ 110 kg</span>
-              </li>
-              <li className="athlete-workout-item">
-                <span>Trap Bar Deadlift (Explosive Peak)</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>3 sets × 5 reps @ 180 kg</span>
-              </li>
-            </ul>
+            <h3 className="athlete-section-title">Scheduled &amp; Completed Rugby Sessions</h3>
+            {detail.scheduledWorkouts.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+                No scheduled workouts assigned yet.
+              </p>
+            ) : (
+              <ul className="athlete-workout-list">
+                {detail.scheduledWorkouts.map((sw) => (
+                  <li key={sw.id} className="athlete-workout-item">
+                    <span>
+                      <strong>{sw.microcycle_day}</strong>:{' '}
+                      {sw.workout_templates?.title ?? 'Scheduled Session'} ({sw.scheduled_date})
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                      {sw.status ?? 'scheduled'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>

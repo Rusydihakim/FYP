@@ -2,14 +2,14 @@ import React, { useState } from 'react';
 import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { spacing, typography } from '@athletefit/design-system/theme';
 import { useTheme } from '../theme/ThemeContext';
-import { AthleteTabName, OnboardingState } from '../types/navigation';
+import { AthleteTabName } from '../types/navigation';
 import { DashboardScreen } from '../screens/athlete/DashboardScreen';
 import { AnalyticsScreen } from '../screens/athlete/AnalyticsScreen';
 import { MessagesScreen } from '../screens/athlete/MessagesScreen';
 import { ProfileScreen } from '../screens/athlete/ProfileScreen';
 
 interface AthleteTabsProps {
-  onboardingState: OnboardingState;
+  userId: string;
   onLaunchWorkout: () => void;
   onLogOut: () => void;
   onReplayOnboarding: () => void;
@@ -17,14 +17,14 @@ interface AthleteTabsProps {
 
 const TAB_ITEMS: Array<{ key: AthleteTabName; label: string; icon: string }> = [
   { key: 'Dashboard', label: 'Today', icon: '⚡' },
-  { key: 'Workout', label: 'Train', icon: '🏉' },
+  { key: 'Workout', label: 'Train', icon: '🏋️' },
   { key: 'Analytics', label: 'Telemetry', icon: '📈' },
   { key: 'Messages', label: 'Coach', icon: '💬' },
   { key: 'Profile', label: 'Profile', icon: '👤' },
 ];
 
 export function AthleteTabs({
-  onboardingState,
+  userId,
   onLaunchWorkout,
   onLogOut,
   onReplayOnboarding,
@@ -45,6 +45,7 @@ export function AthleteTabs({
       <View style={styles.content}>
         {activeTab === 'Dashboard' ? (
           <DashboardScreen
+            userId={userId}
             onStartWorkout={onLaunchWorkout}
             onOpenAnalytics={() => setActiveTab('Analytics')}
             onOpenMessages={() => setActiveTab('Messages')}
@@ -52,11 +53,11 @@ export function AthleteTabs({
           />
         ) : null}
 
-        {activeTab === 'Analytics' ? <AnalyticsScreen /> : null}
-        {activeTab === 'Messages' ? <MessagesScreen /> : null}
+        {activeTab === 'Analytics' ? <AnalyticsScreen userId={userId} /> : null}
+        {activeTab === 'Messages' ? <MessagesScreen userId={userId} /> : null}
         {activeTab === 'Profile' ? (
           <ProfileScreen
-            onboardingState={onboardingState}
+            userId={userId}
             onLogOut={onLogOut}
             onReplayOnboarding={onReplayOnboarding}
           />
@@ -115,29 +116,26 @@ export function AthleteTabs({
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-  },
-  content: {
-    flex: 1,
-  },
+  safe: { flex: 1 },
+  content: { flex: 1 },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
+    paddingTop: 8,
+    paddingBottom: 10,
     paddingHorizontal: spacing.sm,
+    justifyContent: 'space-around',
+    alignItems: 'center',
   },
   tabBtn: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 3,
   },
   iconWrap: {
-    width: 36,
-    height: 28,
-    borderRadius: 14,
+    width: 38,
+    height: 30,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

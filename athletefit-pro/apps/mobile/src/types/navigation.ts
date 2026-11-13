@@ -34,10 +34,11 @@ export interface OnboardingState {
 }
 
 export interface CompletedSessionMetrics {
+  executionLogId: string | null;
   durationLabel: string;
   tonnageKg: number;
   tonnageDeltaKg: number;
-  sprintAvgSec: number;
+  sprintAvgSec: number | null;
   highSpeedMeters: number;
   peakHr: number;
   zone5Label: string;
@@ -46,41 +47,36 @@ export interface CompletedSessionMetrics {
   coachNotes: string;
 }
 
-export const DEFAULT_ONBOARDING_STATE: OnboardingState = {
+export const INITIAL_ONBOARDING_FORM: OnboardingState = {
   sex: 'Male',
-  age: 22,
+  age: 24,
   unitSystem: 'Metric',
-  heightCm: 182,
-  weightKg: 78.5,
+  heightCm: 180,
+  weightKg: 85.0,
   sport: 'Rugby',
   positionUnit: 'Backline',
   subPosition: 'Halves',
   focusGoal: 'Breakaway Acceleration & Top Speed',
   experienceTier: 'University / Collegiate',
-  equipment: [
-    'Barbell & Bumper Plates',
-    'Dumbbells & Kettlebells',
-    'Pull-up Bar & Dip Station',
-    'Heavy Sled / Prowler',
-    'Resistance & Floss Bands',
-  ],
+  equipment: ['Barbell & Bumper Plates'],
   matchDay: 'Sat',
   weeklyFrequency: 4,
   sessionDuration: '45 min',
-  connectedWearables: ['Apple Health', 'WHOOP API'],
-  coachCode: 'ATH892',
+  connectedWearables: [],
+  coachCode: '',
   independentMode: false,
 };
 
-export const DEFAULT_SESSION_SUMMARY: CompletedSessionMetrics = {
-  durationLabel: '48m Recorded',
-  tonnageKg: 7420,
-  tonnageDeltaKg: 350,
-  sprintAvgSec: 4.82,
-  highSpeedMeters: 680,
-  peakHr: 184,
-  zone5Label: '8:14 min',
-  collisionReadinessDelta: '+4%',
-  rpe: 8,
+export const EMPTY_SESSION_SUMMARY: CompletedSessionMetrics = {
+  executionLogId: null,
+  durationLabel: '0m Recorded',
+  tonnageKg: 0,
+  tonnageDeltaKg: 0,
+  sprintAvgSec: null,
+  highSpeedMeters: 0,
+  peakHr: 0,
+  zone5Label: '0:00 min',
+  collisionReadinessDelta: 'Cleared',
+  rpe: 7,
   coachNotes: '',
 };

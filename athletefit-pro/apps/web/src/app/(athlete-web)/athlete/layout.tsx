@@ -1,8 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { createClient } from '../../../lib/supabase/client';
+import { getAthleteDashboardData } from '@athletefit/database';
 
 export default function AthleteWebLayout({
   children,
@@ -10,6 +12,56 @@ export default function AthleteWebLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [athleteName, setAthleteName] = useState<string>('Athlete');
+  const [readinessLabel, setReadinessLabel] = useState<string>('Loading...');
+  const [readinessTone, setReadinessTone] = useState<string>('var(--text-muted)');
+
+  useEffect(() => {
+    let active = true;
+    async function loadHeader() {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || !active) return;
+
+      try {
+        const payload = await getAthleteDashboardData(supabase, user.id);
+        if (!active) return;
+        if (payload.profile?.full_name) {
+          setAthleteName(payload.profile.full_name);
+        }
+        const latest = payload.readinessLogs[0];
+        if (latest) {
+          setReadinessLabel(
+            `Readiness: ${latest.recovery_score ?? '--'}% (${latest.readiness_status ?? 'logged'})`
+          );
+          setReadinessTone(
+            latest.readiness_status === 'optimal'
+              ? 'var(--status-cleared)'
+              : latest.readiness_status === 'attention'
+                ? 'var(--status-warning)'
+                : 'var(--status-critical)'
+          );
+        } else {
+          setReadinessLabel('No readiness log');
+        }
+      } catch {
+        if (active) setReadinessLabel('Connected');
+      }
+    }
+    loadHeader();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push('/login');
+  };
 
   const navLinks = [
     { label: 'Training Hub', href: '/athlete/dashboard', icon: '⚡' },
@@ -21,7 +73,6 @@ export default function AthleteWebLayout({
 
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: 'var(--bg-app)', display: 'flex', flexDirection: 'column' }}>
-      {/* Top Athlete Navigation Bar */}
       <header
         style={{
           position: 'sticky',
@@ -37,7 +88,6 @@ export default function AthleteWebLayout({
           justifyContent: 'space-between',
         }}
       >
-        {/* Brand */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-lg)' }}>
           <Link
             href="/athlete/dashboard"
@@ -80,7 +130,6 @@ export default function AthleteWebLayout({
             </span>
           </Link>
 
-          {/* Navigation Links */}
           <nav style={{ display: 'flex', gap: 'var(--space-xs)' }}>
             {navLinks.map((item) => {
               const isActive = pathname === item.href;
@@ -112,31 +161,32 @@ export default function AthleteWebLayout({
           </nav>
         </div>
 
-        {/* Right Athlete Identity & Logout */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>Maro Itoje</div>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--status-cleared)', fontFamily: 'var(--font-mono)' }}>
-              Readiness: 94% (Cleared)
+            <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>{athleteName}</div>
+            <div style={{ fontSize: '0.6875rem', color: readinessTone, fontFamily: 'var(--font-mono)' }}>
+              {readinessLabel}
             </div>
           </div>
-          <Link
-            href="/login"
+          <button
+            type="button"
+            onClick={handleSignOut}
             style={{
               fontSize: '0.75rem',
               color: 'var(--text-muted)',
+              backgroundColor: 'transparent',
               border: '1px solid var(--border-divider)',
               paddingBlock: '0.25rem',
               paddingInline: '0.625rem',
               borderRadius: 'var(--radius-sm)',
+              cursor: 'pointer',
             }}
           >
-            Exit ➔
-          </Link>
+            Sign Out ➔
+          </button>
         </div>
       </header>
 
-      {/* Main Workspace */}
       <main style={{ flex: 1, paddingBlock: 'var(--space-xl)', paddingInline: 'var(--space-xl)', maxWidth: '1400px', marginInline: 'auto', width: '100%', boxSizing: 'border-box' }}>
         {children}
       </main>

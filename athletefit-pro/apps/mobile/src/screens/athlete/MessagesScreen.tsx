@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,72 +9,119 @@ import {
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import {
+  getChatThreadsForUser,
+  getThreadMessages,
+  sendThreadMessage,
+  type ChatThreadSummary,
+} from '@athletefit/database';
+import { supabase } from '../../lib/supabase';
 import { useTheme } from '../../theme/ThemeContext';
-import { BadgePill, GradientCard } from '../../components/AppPrimitives';
+import { BadgePill } from '../../components/AppPrimitives';
 
-interface ChatMessage {
-  id: string;
-  sender: 'athlete' | 'coach';
-  text: string;
-  time: string;
-  telemetryCard?: {
-    title: string;
-    stats: string;
-  };
-  cueSaved?: boolean;
+interface MessagesScreenProps {
+  userId: string;
 }
 
-const INITIAL_MESSAGES: ChatMessage[] = [
-  {
-    id: 'm1',
-    sender: 'athlete',
-    time: '09:42 AM',
-    text: 'Finished the MD-3 Power & Sprint Intervals block. Top speed felt sharp on repeat #4.',
-    telemetryCard: {
-      title: 'MD-3 High-Velocity Power',
-      stats: '48:12 • 158 avg bpm • 680m High-Speed',
-    },
-  },
-  {
-    id: 'm2',
-    sender: 'coach',
-    time: '09:46 AM',
-    text: 'Brilliant velocity exposure, Eliya! Keep MD-2 strictly sub-max tomorrow—focus on hip mobility and neck armor before Saturday vs. Harlequins.',
-    cueSaved: false,
-  },
-];
+interface MessageRow {
+  id: string;
+  sender_id: string;
+  message_text: string;
+  created_at: string | null;
+}
 
-const QUICK_CHIPS = [
-  'Share Latest Workout',
-  'Send Tackle Form Video',
-  'Log Joint / Head Discomfort',
-];
+function getInitials(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || 'ST'
+  );
+}
 
-export function MessagesScreen() {
+export function MessagesScreen({ userId }: MessagesScreenProps) {
   const { colors } = useTheme();
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
+  const [activeThread, setActiveThread] = useState<ChatThreadSummary | null>(null);
+  const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSend = (overrideText?: string) => {
-    const content = (overrideText ?? draft).trim();
-    if (!content) return;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `m-${Date.now()}`,
-        sender: 'athlete',
-        text: content,
-        time: 'Just now',
-      },
-    ]);
-    if (!overrideText) setDraft('');
+  useEffect(() => {
+    let active = true;
+    async function loadThreads() {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const list = await getChatThreadsForUser(supabase, userId, false);
+        if (!active) return;
+        setThreads(list);
+        const first = list[0] ?? null;
+        setActiveThread(first);
+        if (first) {
+          const msgs = await getThreadMessages(supabase, first.id);
+          if (active) setMessages(msgs);
+        }
+      } catch (err: unknown) {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : 'Unable to load messages.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadThreads();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const handleSelectThread = async (thread: ChatThreadSummary) => {
+    setActiveThread(thread);
+    setErrorMsg(null);
+    try {
+      const msgs = await getThreadMessages(supabase, thread.id);
+      setMessages(msgs);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to switch thread.');
+    }
   };
 
-  const toggleSaveCue = (id: string) => {
-    setMessages((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, cueSaved: !m.cueSaved } : m))
+  const handleSend = async () => {
+    const content = draft.trim();
+    if (!content || !activeThread || sending) return;
+    setSending(true);
+    setErrorMsg(null);
+    try {
+      const sent = await sendThreadMessage(supabase, {
+        threadId: activeThread.id,
+        senderId: userId,
+        messageText: content,
+        msgType: 'text',
+      });
+      setMessages((prev) => [...prev, sent]);
+      setDraft('');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to send message.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.centerBox}>
+        <ActivityIndicator size="large" color={colors.accentPrimary} />
+        <Text style={[styles.mutedText, { color: colors.textMuted }]}>
+          Loading staff conversations...
+        </Text>
+      </View>
     );
-  };
+  }
 
   return (
     <View style={styles.root}>
@@ -84,126 +132,151 @@ export function MessagesScreen() {
         ]}
       >
         <View style={[styles.coachAvatar, { backgroundColor: colors.accentTertiary }]}>
-          <Text style={styles.coachInitials}>ZG</Text>
+          <Text style={styles.coachInitials}>
+            {activeThread ? getInitials(activeThread.counterpartName) : 'AF'}
+          </Text>
         </View>
         <View style={styles.coachMeta}>
           <Text style={[styles.coachName, { color: colors.textPrimary }]}>
-            Coach Zarif Ghazzi ✓
+            {activeThread ? activeThread.counterpartName : 'No Active Coach Thread'}
           </Text>
           <Text style={[styles.coachSub, { color: colors.statusConnected }]}>
-            ● Active Now • Harlequins RFC
+            {activeThread
+              ? `${activeThread.counterpartRole.replace('_', ' ').toUpperCase()} • Direct Thread`
+              : 'Link a club code to start messaging staff'}
           </Text>
         </View>
-        <BadgePill label="Pitch Audio" tone="violet" />
+        <BadgePill
+          label={activeThread ? 'Live' : 'Offline'}
+          tone={activeThread ? 'connected' : 'neutral'}
+          dot={Boolean(activeThread)}
+        />
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.chatScroll}
-        showsVerticalScrollIndicator={false}
-      >
-        <GradientCard highlightBorder style={styles.pinnedCard}>
-          <BadgePill label="PINNED TELEMETRY VERIFICATION" tone="connected" dot />
-          <Text style={[styles.pinnedText, { color: colors.textPrimary }]}>
-            Coach verified your MD-3 Power Session • 1h ago
-          </Text>
-          <Text style={[styles.pinnedMeta, { color: colors.textMuted }]}>
-            7,420 kg Total Tonnage • 4.82 s Repeat Sprint Avg
-          </Text>
-        </GradientCard>
-
-        {messages.map((msg) => {
-          const isCoach = msg.sender === 'coach';
-          return (
-            <View
-              key={msg.id}
-              style={[
-                styles.bubbleWrap,
-                isCoach ? styles.alignLeft : styles.alignRight,
-              ]}
-            >
-              <View
+      {threads.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.threadSwitchBar, { borderBottomColor: colors.borderSubtle }]}
+          contentContainerStyle={styles.threadSwitchContent}
+        >
+          {threads.map((t) => {
+            const selected = activeThread?.id === t.id;
+            return (
+              <TouchableOpacity
+                key={t.id}
+                onPress={() => handleSelectThread(t)}
                 style={[
-                  styles.bubble,
+                  styles.threadChip,
                   {
-                    backgroundColor: isCoach
-                      ? colors.coachBubbleBg
+                    backgroundColor: selected
+                      ? colors.accentPrimary
                       : colors.bgSurface,
-                    borderColor: isCoach
-                      ? colors.accentSecondary
+                    borderColor: selected
+                      ? colors.accentPrimary
                       : colors.borderSubtle,
                   },
                 ]}
               >
                 <Text
                   style={[
-                    styles.bubbleText,
-                    { color: isCoach ? colors.coachBubbleText : colors.textPrimary },
+                    styles.threadChipText,
+                    { color: selected ? colors.textOnAccent : colors.textPrimary },
                   ]}
                 >
-                  {msg.text}
+                  {t.counterpartName}
                 </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      ) : null}
 
-                {msg.telemetryCard ? (
-                  <View
+      <ScrollView
+        style={styles.chatArea}
+        contentContainerStyle={styles.chatScroll}
+        showsVerticalScrollIndicator={false}
+      >
+        {errorMsg ? (
+          <View
+            style={[
+              styles.errorBanner,
+              { backgroundColor: colors.dangerBg, borderColor: colors.statusDanger },
+            ]}
+          >
+            <Text style={[styles.errorText, { color: colors.statusDanger }]}>
+              {errorMsg}
+            </Text>
+          </View>
+        ) : null}
+
+        {!activeThread ? (
+          <View
+            style={[
+              styles.emptyBox,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={[styles.mutedText, { color: colors.textMuted }]}>
+              No chat threads have been started for your account yet.
+            </Text>
+          </View>
+        ) : messages.length === 0 ? (
+          <View
+            style={[
+              styles.emptyBox,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={[styles.mutedText, { color: colors.textMuted }]}>
+              No messages in this thread yet. Send a message below.
+            </Text>
+          </View>
+        ) : (
+          messages.map((msg) => {
+            const isMine = msg.sender_id === userId;
+            return (
+              <View
+                key={msg.id}
+                style={[
+                  styles.bubbleWrap,
+                  isMine ? styles.alignRight : styles.alignLeft,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.bubble,
+                    {
+                      backgroundColor: isMine
+                        ? colors.bgSurface
+                        : colors.coachBubbleBg,
+                      borderColor: isMine
+                        ? colors.accentPrimary
+                        : colors.accentSecondary,
+                    },
+                  ]}
+                >
+                  <Text
                     style={[
-                      styles.telemetryAttach,
-                      { backgroundColor: colors.bgInner, borderColor: colors.accentPrimary },
+                      styles.bubbleText,
+                      { color: isMine ? colors.textPrimary : colors.coachBubbleText },
                     ]}
                   >
-                    <Text style={[styles.attachTitle, { color: colors.accentPrimary }]}>
-                      ⚡ {msg.telemetryCard.title}
-                    </Text>
-                    <Text style={[styles.attachStats, { color: colors.textPrimary }]}>
-                      {msg.telemetryCard.stats}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {isCoach ? (
-                  <TouchableOpacity
-                    onPress={() => toggleSaveCue(msg.id)}
-                    style={[
-                      styles.saveCueBtn,
-                      {
-                        backgroundColor: msg.cueSaved
-                          ? colors.accentPrimary
-                          : colors.bgApp,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.saveCueText,
-                        {
-                          color: msg.cueSaved
-                            ? colors.textOnAccent
-                            : colors.accentPrimary,
-                        },
-                      ]}
-                    >
-                      {msg.cueSaved ? '✓ Cue Saved to Plan' : '+ Save Cue'}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
+                    {msg.message_text}
+                  </Text>
+                </View>
+                <Text style={[styles.timeText, { color: colors.textMuted }]}>
+                  {msg.created_at
+                    ? new Date(msg.created_at).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : ''}
+                </Text>
               </View>
-              <Text style={[styles.timeText, { color: colors.textMuted }]}>
-                {msg.time}
-              </Text>
-            </View>
-          );
-        })}
-
-        <View
-          style={[
-            styles.typingRow,
-            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
-          ]}
-        >
-          <View style={[styles.typingDot, { backgroundColor: colors.accentPrimary }]} />
-          <Text style={[styles.typingText, { color: colors.textMuted }]}>
-            Zarif is reviewing GPS load...
-          </Text>
-        </View>
+            );
+          })
+        )}
       </ScrollView>
 
       <View
@@ -212,32 +285,16 @@ export function MessagesScreen() {
           { backgroundColor: colors.bgSurface, borderTopColor: colors.borderSubtle },
         ]}
       >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickRow}
-        >
-          {QUICK_CHIPS.map((chip) => (
-            <TouchableOpacity
-              key={chip}
-              onPress={() => handleSend(chip)}
-              style={[
-                styles.quickChip,
-                { backgroundColor: colors.bgInner, borderColor: colors.borderSubtle },
-              ]}
-            >
-              <Text style={[styles.quickChipText, { color: colors.accentPrimary }]}>
-                {chip}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
         <View style={styles.inputRow}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder="Message Coach Zarif or attach telemetry..."
+            editable={Boolean(activeThread)}
+            placeholder={
+              activeThread
+                ? `Message ${activeThread.counterpartName}...`
+                : 'No active thread available'
+            }
             placeholderTextColor={colors.textMuted}
             style={[
               styles.composerInput,
@@ -249,11 +306,18 @@ export function MessagesScreen() {
             ]}
           />
           <TouchableOpacity
-            onPress={() => handleSend()}
-            style={[styles.sendBtn, { backgroundColor: colors.accentPrimary }]}
+            onPress={handleSend}
+            disabled={!activeThread || sending || !draft.trim()}
+            style={[
+              styles.sendBtn,
+              {
+                backgroundColor: colors.accentPrimary,
+                opacity: !activeThread || sending || !draft.trim() ? 0.5 : 1,
+              },
+            ]}
           >
             <Text style={[styles.sendBtnText, { color: colors.textOnAccent }]}>
-              Send
+              {sending ? '...' : 'Send'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -263,13 +327,23 @@ export function MessagesScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: {
+  root: { flex: 1 },
+  centerBox: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  mutedText: {
+    ...typography.captionLabel,
+    textAlign: 'center',
   },
   coachBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     borderBottomWidth: 1,
     gap: spacing.md,
   },
@@ -294,127 +368,85 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   coachSub: {
-    ...typography.captionLabel,
-    fontSize: 11,
+    ...typography.micro,
   },
+  threadSwitchBar: {
+    maxHeight: 52,
+    borderBottomWidth: 1,
+  },
+  threadSwitchContent: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  threadChip: {
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  threadChipText: {
+    ...typography.captionBold,
+    fontSize: 12,
+  },
+  chatArea: { flex: 1 },
   chatScroll: {
     padding: spacing.lg,
     gap: spacing.md,
   },
-  pinnedCard: {
-    gap: 6,
+  errorBanner: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    padding: spacing.md,
   },
-  pinnedText: {
-    ...typography.bodyMedium,
-    fontWeight: '700',
+  errorText: {
+    ...typography.captionBold,
   },
-  pinnedMeta: {
-    ...typography.captionLabel,
+  emptyBox: {
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: spacing.lg,
   },
   bubbleWrap: {
-    maxWidth: '86%',
     gap: 4,
+    maxWidth: '86%',
   },
-  alignLeft: {
-    alignSelf: 'flex-start',
-  },
-  alignRight: {
-    alignSelf: 'flex-end',
-    alignItems: 'flex-end',
-  },
+  alignLeft: { alignSelf: 'flex-start' },
+  alignRight: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   bubble: {
     borderRadius: radii.lg,
     borderWidth: 1,
     padding: spacing.md,
-    gap: spacing.sm,
   },
   bubbleText: {
-    ...typography.bodyRegular,
-    fontSize: 14,
+    ...typography.bodyMedium,
     lineHeight: 20,
-  },
-  telemetryAttach: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    padding: spacing.sm,
-    gap: 3,
-  },
-  attachTitle: {
-    ...typography.captionBold,
-  },
-  attachStats: {
-    ...typography.captionLabel,
-    fontSize: 11,
-  },
-  saveCueBtn: {
-    alignSelf: 'flex-start',
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  saveCueText: {
-    ...typography.micro,
   },
   timeText: {
     ...typography.micro,
-    fontSize: 10,
-  },
-  typingRow: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    gap: 8,
-  },
-  typingDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  typingText: {
-    ...typography.captionLabel,
-    fontSize: 11,
   },
   composerArea: {
     borderTopWidth: 1,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-  },
-  quickRow: {
-    gap: 8,
-  },
-  quickChip: {
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  quickChipText: {
-    ...typography.micro,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
   inputRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
+    alignItems: 'center',
   },
   composerInput: {
     flex: 1,
-    height: 44,
-    borderRadius: radii.pill,
+    borderRadius: radii.md,
     borderWidth: 1,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     fontSize: 14,
   },
   sendBtn: {
-    height: 44,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: radii.md,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
   },
   sendBtnText: {
     ...typography.captionBold,

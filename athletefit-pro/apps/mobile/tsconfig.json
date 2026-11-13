@@ -12,7 +12,8 @@
     "isolatedModules": true,
     "baseUrl": ".",
     "paths": {
-      "@athletefit/design-system/theme": ["../../packages/design-system/src/theme.ts"]
+      "@athletefit/design-system/theme": ["../../packages/design-system/src/theme.ts"],
+      "@athletefit/database": ["../../packages/database/src/index.ts"]
     }
   },
   "include": ["App.tsx", "src/**/*.ts", "src/**/*.tsx"]

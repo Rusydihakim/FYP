@@ -1,9 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { createClient } from '../../../lib/supabase/client';
+import { getCoachOrganizationContext } from '@athletefit/database';
 import '../../../styles/coach-portal/layout.css';
+
+function getInitials(name: string | null | undefined): string {
+  if (!name) return 'AF';
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || 'AF'
+  );
+}
 
 export default function CoachPortalLayout({
   children,
@@ -11,21 +25,60 @@ export default function CoachPortalLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [coachName, setCoachName] = useState<string>('Coaching Staff');
+  const [coachRole, setCoachRole] = useState<string>('Performance Portal');
+  const [firstAthleteHref, setFirstAthleteHref] = useState<string>('/portal/dashboard');
+
+  useEffect(() => {
+    let active = true;
+    async function loadCoachHeader() {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || !active) return;
+
+      try {
+        const ctx = await getCoachOrganizationContext(supabase, user.id);
+        if (!active) return;
+        const selfStaff = ctx.staff.find((s) => s.userId === user.id);
+        if (selfStaff) {
+          setCoachName(selfStaff.fullName);
+          setCoachRole((selfStaff.role ?? 'coach').replace('_', ' ').toUpperCase());
+        }
+        if (ctx.roster.length > 0) {
+          setFirstAthleteHref(`/portal/athletes/${ctx.roster[0].id}`);
+        }
+      } catch {
+        // Keep neutral header labels if profile lookup fails
+      }
+    }
+    loadCoachHeader();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push('/login');
+  };
 
   const navItems = [
-    { label: 'Dashboard', href: '/portal/dashboard', icon: '📊' },
-    { label: 'Squad Roster', href: '/portal/athletes/p-itoje', icon: '👥' },
-    { label: 'Plan Builder', href: '/portal/plans/builder', icon: '⚡' },
-    { label: 'Match Schedule', href: '/portal/plans/schedule', icon: '📅' },
-    { label: 'Telemetry Audit', href: '/portal/analytics', icon: '📈' },
-    { label: 'Video & Chat', href: '/portal/messages', icon: '💬' },
-    { label: 'Club Settings', href: '/portal/settings', icon: '⚙️' },
+    { label: 'Dashboard', href: '/portal/dashboard', icon: '📊', matchPrefix: '/portal/dashboard' },
+    { label: 'Squad Roster', href: firstAthleteHref, icon: '👥', matchPrefix: '/portal/athletes' },
+    { label: 'Plan Builder', href: '/portal/plans/builder', icon: '⚡', matchPrefix: '/portal/plans/builder' },
+    { label: 'Match Schedule', href: '/portal/plans/schedule', icon: '📅', matchPrefix: '/portal/plans/schedule' },
+    { label: 'Telemetry Audit', href: '/portal/analytics', icon: '📈', matchPrefix: '/portal/analytics' },
+    { label: 'Video & Chat', href: '/portal/messages', icon: '💬', matchPrefix: '/portal/messages' },
+    { label: 'Club Settings', href: '/portal/settings', icon: '⚙️', matchPrefix: '/portal/settings' },
   ];
 
   return (
     <div className="portal-shell">
-      {/* Left Navigation Sidebar */}
       <aside
         className="portal-sidebar"
         style={{
@@ -33,7 +86,6 @@ export default function CoachPortalLayout({
         }}
       >
         <div className="portal-sidebar-inner">
-          {/* Brand Header */}
           <div className="portal-brand-header">
             <Link href="/portal/dashboard" className="portal-brand-link">
               <img
@@ -57,15 +109,13 @@ export default function CoachPortalLayout({
             </button>
           </div>
 
-          {/* Navigation Links */}
           <nav aria-label="Coach Portal navigation">
             <ul className="portal-nav-list">
               {navItems.map((item) => {
                 const isActive =
-                  pathname === item.href ||
-                  (item.href !== '/portal/dashboard' && pathname.startsWith(item.href));
+                  pathname === item.href || pathname.startsWith(item.matchPrefix);
                 return (
-                  <li key={item.href}>
+                  <li key={item.label}>
                     <Link
                       href={item.href}
                       className={`portal-nav-link ${isActive ? 'portal-nav-link--active' : ''}`}
@@ -80,31 +130,35 @@ export default function CoachPortalLayout({
           </nav>
         </div>
 
-        {/* Coach Profile Card & Logout */}
         <div className="portal-profile-card">
           {!isSidebarCollapsed && (
             <div className="portal-profile-row">
-              <div className="portal-avatar">KS</div>
+              <div className="portal-avatar">{getInitials(coachName)}</div>
               <div className="portal-profile-info">
-                <div className="portal-profile-name">Kevin Sinfield</div>
-                <div className="portal-profile-role">Head of Performance</div>
+                <div className="portal-profile-name">{coachName}</div>
+                <div className="portal-profile-role">{coachRole}</div>
               </div>
             </div>
           )}
-          <Link
-            href="/login"
+          <button
+            type="button"
+            onClick={handleSignOut}
             className="portal-logout-link"
-            style={{ justifyContent: isSidebarCollapsed ? 'center' : 'flex-start' }}
+            style={{
+              width: '100%',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              justifyContent: isSidebarCollapsed ? 'center' : 'flex-start',
+            }}
           >
             <span aria-hidden="true">🚪</span>
-            {!isSidebarCollapsed && <span>Switch / Exit Portal</span>}
-          </Link>
+            {!isSidebarCollapsed && <span>Sign Out</span>}
+          </button>
         </div>
       </aside>
 
-      {/* Main Column */}
       <div className="portal-main-col">
-        {/* Sticky Top Header Bar */}
         <header className="portal-header">
           <div className="portal-header-right">
             <Link href="/portal/onboarding" className="portal-setup-btn">
@@ -113,8 +167,7 @@ export default function CoachPortalLayout({
           </div>
         </header>
 
-        {/* Responsive Workspace Grid */}
-        <main className="portal-workspace">{children}</main>
+        <main className="portal-content">{children}</main>
       </div>
     </div>
   );

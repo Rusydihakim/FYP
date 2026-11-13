@@ -1,17 +1,46 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { createClient } from '../../../../lib/supabase/client';
+import { getAthleteAnalyticsData } from '@athletefit/database';
+
+type WearableRow = Awaited<ReturnType<typeof getAthleteAnalyticsData>>['wearables'][number];
+
+const PROVIDER_LABELS: Record<string, string> = {
+  apple_health: 'Apple HealthKit',
+  whoop: 'WHOOP Cloud API',
+  garmin: 'Garmin Connect IQ',
+  fitbit: 'Fitbit Web API',
+  health_connect: 'Android Health Connect',
+};
 
 export default function AthleteDevicesPage() {
-  const devices = [
-    { name: 'Apple Watch Ultra 2', provider: 'Apple HealthKit', battery: '84%', lastSync: '12 mins ago', status: 'online' },
-    { name: 'WHOOP 4.0 Bicep Band', provider: 'WHOOP Cloud API', battery: '92%', lastSync: '4 mins ago', status: 'online' },
-    { name: 'Garmin HRM-Pro Plus', provider: 'Garmin Connect IQ', battery: '100%', lastSync: 'Yesterday (Match Run)', status: 'offline' },
-  ];
+  const [devices, setDevices] = useState<WearableRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) return;
+        const analytics = await getAthleteAnalyticsData(supabase, user.id);
+        if (active) setDevices(analytics.wearables);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
-      {/* Title */}
       <div>
         <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)', fontWeight: 600 }}>
           [SCREEN AW-05] CONNECTED DEVICES STATUS (VIEW ONLY)
@@ -19,7 +48,6 @@ export default function AthleteDevicesPage() {
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>My Connected Wearables</h1>
       </div>
 
-      {/* Mandatory Mobile App Advisory Banner */}
       <div
         style={{
           padding: '1rem',
@@ -40,43 +68,57 @@ export default function AthleteDevicesPage() {
         </div>
       </div>
 
-      {/* Device Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-md)' }}>
-        {devices.map((d) => (
-          <div
-            key={d.name}
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-divider)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 'var(--space-lg)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-sm)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 700, fontSize: '1rem' }}>{d.name}</span>
-              <span
-                style={{
-                  fontSize: '0.6875rem',
-                  fontWeight: 600,
-                  color: d.status === 'online' ? 'var(--status-cleared)' : 'var(--text-muted)',
-                }}
-              >
-                ● {d.status === 'online' ? 'Active' : 'Standby'}
-              </span>
-            </div>
+      {loading ? (
+        <p style={{ color: 'var(--text-muted)' }}>Loading wearable connections from Supabase...</p>
+      ) : devices.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)' }}>No wearable devices connected yet.</p>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-md)' }}>
+          {devices.map((d) => (
+            <div
+              key={d.id}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-divider)',
+                borderRadius: 'var(--radius-lg)',
+                padding: 'var(--space-lg)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 'var(--space-sm)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontWeight: 700, fontSize: '1rem' }}>
+                  {PROVIDER_LABELS[d.provider] ?? d.provider}
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.6875rem',
+                    fontWeight: 600,
+                    color: d.is_active ? 'var(--status-cleared)' : 'var(--text-muted)',
+                  }}
+                >
+                  ● {d.is_active ? 'Active' : 'Standby'}
+                </span>
+              </div>
 
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Provider: {d.provider}</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Failures: {d.consecutive_sync_failures ?? 0}
+              </div>
 
-            <div style={{ borderTop: '1px solid var(--border-divider)', paddingTop: '0.5rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
-              <span>Battery: <strong>{d.battery}</strong></span>
-              <span>Sync: <strong>{d.lastSync}</strong></span>
+              <div style={{ borderTop: '1px solid var(--border-divider)', paddingTop: '0.5rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+                <span>Provider Key: <strong>{d.provider}</strong></span>
+                <span>
+                  Sync:{' '}
+                  <strong>
+                    {d.last_synced_at ? new Date(d.last_synced_at).toLocaleString() : 'Pending'}
+                  </strong>
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

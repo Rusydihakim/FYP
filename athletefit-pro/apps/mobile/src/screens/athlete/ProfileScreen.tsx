@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import {
+  getAthleteDashboardData,
+  updatePreferredTheme,
+} from '@athletefit/database';
+import { supabase } from '../../lib/supabase';
 import { useTheme } from '../../theme/ThemeContext';
 import {
   AppButton,
@@ -15,30 +20,95 @@ import {
   GradientCard,
   PillChip,
 } from '../../components/AppPrimitives';
-import { OnboardingState } from '../../types/navigation';
 
 interface ProfileScreenProps {
-  onboardingState: OnboardingState;
+  userId: string;
   onLogOut: () => void;
   onReplayOnboarding: () => void;
 }
 
+type DashboardData = Awaited<ReturnType<typeof getAthleteDashboardData>>;
+
+function getInitials(name: string | null | undefined): string {
+  if (!name) return 'AF';
+  const parts = name.trim().split(/\s+/);
+  return (
+    parts
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || 'AF'
+  );
+}
+
+function calcAge(birthDate: string | null | undefined): string {
+  if (!birthDate) return '--';
+  const b = new Date(birthDate);
+  if (Number.isNaN(b.getTime())) return '--';
+  const diff = Date.now() - b.getTime();
+  return `${Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000))}`;
+}
+
 export function ProfileScreen({
-  onboardingState,
+  userId,
   onLogOut,
   onReplayOnboarding,
 }: ProfileScreenProps) {
   const { colors, mode, setMode } = useTheme();
-  const [neckGuardrail, setNeckGuardrail] = useState(true);
-  const [hapticTimers, setHapticTimers] = useState(true);
-  const [recalibratedToast, setRecalibratedToast] = useState(false);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [savingTheme, setSavingTheme] = useState(false);
 
-  const bmi = Number(
-    (
-      onboardingState.weightKg /
-      Math.pow(onboardingState.heightCm / 100, 2)
-    ).toFixed(1)
-  );
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      try {
+        const res = await getAthleteDashboardData(supabase, userId);
+        if (!active) return;
+        setData(res);
+        if (res.profile?.preferred_theme === 'light' || res.profile?.preferred_theme === 'dark') {
+          setMode(res.profile.preferred_theme);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [userId, setMode]);
+
+  const handleThemeSelect = async (next: 'dark' | 'light') => {
+    setMode(next);
+    setSavingTheme(true);
+    try {
+      await updatePreferredTheme(supabase, userId, next);
+    } finally {
+      setSavingTheme(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.centerBox}>
+        <ActivityIndicator size="large" color={colors.accentPrimary} />
+        <Text style={[styles.mutedText, { color: colors.textMuted }]}>
+          Loading athlete profile...
+        </Text>
+      </View>
+    );
+  }
+
+  const fullName = data?.profile?.full_name ?? 'Athlete';
+  const ap = data?.athleteProfile ?? null;
+  const org = data?.organization ?? null;
+  const wearables = data?.wearableConnections ?? [];
+  const bmi =
+    ap?.bmi ??
+    (ap?.weight_kg && ap?.height_cm
+      ? Number((ap.weight_kg / Math.pow(ap.height_cm / 100, 2)).toFixed(1))
+      : null);
 
   return (
     <ScrollView
@@ -57,17 +127,21 @@ export function ProfileScreen({
             ]}
           >
             <Text style={[styles.avatarInitials, { color: colors.accentPrimary }]}>
-              ES
+              {getInitials(fullName)}
             </Text>
           </View>
           <View style={styles.heroInfo}>
             <Text style={[styles.nameTitle, { color: colors.textPrimary }]}>
-              Eliya Sofea ✓
+              {fullName}
             </Text>
             <Text style={[styles.roleText, { color: colors.textMuted }]}>
-              {onboardingState.subPosition} • {onboardingState.positionUnit}
+              {ap?.primary_position ?? 'Position Unset'} •{' '}
+              {ap?.position_group?.toUpperCase() ?? 'SQUAD'}
             </Text>
-            <BadgePill label="🔥 18-Day Streak • Match-Week Peaking" tone="lime" />
+            <BadgePill
+              label={org?.name ?? 'Independent Profile'}
+              tone="lime"
+            />
           </View>
         </View>
 
@@ -78,7 +152,8 @@ export function ProfileScreen({
           ]}
         >
           <Text style={[styles.statSummaryText, { color: colors.textPrimary }]}>
-            48 Workouts Completed  •  12 Matches Logged
+            {data?.completedWorkoutCount ?? 0} Workouts Logged •{' '}
+            {ap?.weekly_frequency ?? 0} Days/Wk Target
           </Text>
         </View>
       </GradientCard>
@@ -86,21 +161,30 @@ export function ProfileScreen({
       <GradientCard style={styles.sectionCard}>
         <View style={styles.rowBetween}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Biometric Telemetry
+            Biometric Baseline
           </Text>
-          <TouchableOpacity onPress={() => setRecalibratedToast(true)}>
+          <TouchableOpacity onPress={onReplayOnboarding}>
             <Text style={[styles.actionLink, { color: colors.accentPrimary }]}>
-              {recalibratedToast ? '✓ Baseline Recalibrated' : 'Recalibrate Baseline'}
+              Update Baseline
             </Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.bioGrid}>
           {[
-            { label: 'Age', value: `${onboardingState.age}` },
-            { label: 'Height', value: `${onboardingState.heightCm} cm` },
-            { label: 'Weight', value: `${onboardingState.weightKg.toFixed(1)} kg` },
-            { label: 'BMI Profile', value: `${bmi}` },
+            { label: 'Age', value: calcAge(ap?.birth_date) },
+            {
+              label: 'Height',
+              value: ap?.height_cm != null ? `${ap.height_cm} cm` : '--',
+            },
+            {
+              label: 'Weight',
+              value: ap?.weight_kg != null ? `${ap.weight_kg} kg` : '--',
+            },
+            {
+              label: 'BMI Profile',
+              value: bmi != null ? `${bmi}` : '--',
+            },
           ].map((item) => (
             <View
               key={item.label}
@@ -122,13 +206,13 @@ export function ProfileScreen({
 
       <GradientCard style={styles.sectionCard}>
         <View style={styles.rowBetween}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
               Training Environment
             </Text>
             <Text style={[styles.sectionSub, { color: colors.textMuted }]}>
-              {onboardingState.equipment.length} Items Configured • Standard Split (
-              {onboardingState.weeklyFrequency} Days)
+              {ap?.equipment_access?.length ?? 0} Equipment Items • Match Day:{' '}
+              {ap?.match_day_default ?? 'Unset'}
             </Text>
           </View>
           <TouchableOpacity onPress={onReplayOnboarding}>
@@ -143,42 +227,54 @@ export function ProfileScreen({
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
           Telemetry Sensors &amp; Wearables
         </Text>
-        {[
-          { name: 'Apple Watch Ultra', status: 'Synced 2m ago', tone: 'connected' as const },
-          { name: 'WHOOP 4.0 API', status: 'Active OAuth', tone: 'orchid' as const },
-          { name: 'Garmin Connect IQ', status: 'Sync IQ Ready', tone: 'violet' as const },
-        ].map((device) => (
-          <View
-            key={device.name}
-            style={[
-              styles.deviceRow,
-              { backgroundColor: colors.bgInner, borderColor: colors.borderSubtle },
-            ]}
-          >
-            <Text style={[styles.deviceName, { color: colors.textPrimary }]}>
-              {device.name}
-            </Text>
-            <BadgePill label={device.status} tone={device.tone} dot />
-          </View>
-        ))}
+        {wearables.length === 0 ? (
+          <Text style={[styles.mutedText, { color: colors.textMuted }]}>
+            No wearables paired. Run setup to connect Apple Health, Garmin, or WHOOP.
+          </Text>
+        ) : (
+          wearables.map((device) => (
+            <View
+              key={device.id}
+              style={[
+                styles.deviceRow,
+                { backgroundColor: colors.bgInner, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <Text style={[styles.deviceName, { color: colors.textPrimary }]}>
+                {device.provider.replace('_', ' ').toUpperCase()}
+              </Text>
+              <BadgePill
+                label={device.is_active ? 'Connected' : 'Paused'}
+                tone={device.is_active ? 'connected' : 'neutral'}
+                dot={Boolean(device.is_active)}
+              />
+            </View>
+          ))
+        )}
       </GradientCard>
 
       <GradientCard style={styles.sectionCard}>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-          Rugby Club &amp; Coaching
+          Club &amp; Organization
         </Text>
         <Text style={[styles.clubLine, { color: colors.textMuted }]}>
-          Harlequins RFC • Coach Zarif Ghazzi • Invite Code{' '}
-          <Text style={{ color: colors.accentPrimary, fontWeight: '700' }}>
-            {onboardingState.coachCode}
-          </Text>
+          {org
+            ? `${org.name} • Invite Code: ${org.invite_code}`
+            : 'No organization linked — enter a club invite code during onboarding.'}
         </Text>
       </GradientCard>
 
       <GradientCard style={styles.sectionCard}>
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-          System Preferences
-        </Text>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            System Preferences
+          </Text>
+          {savingTheme ? (
+            <Text style={[styles.mutedText, { color: colors.accentPrimary }]}>
+              Saving...
+            </Text>
+          ) : null}
+        </View>
 
         <View style={styles.themeRow}>
           <Text style={[styles.prefLabel, { color: colors.textMuted }]}>
@@ -188,51 +284,15 @@ export function ProfileScreen({
             <PillChip
               label="Dark Night Indigo"
               selected={mode === 'dark'}
-              onPress={() => setMode('dark')}
+              onPress={() => handleThemeSelect('dark')}
             />
             <PillChip
               label="Light Orchid"
               selected={mode === 'light'}
-              onPress={() => setMode('light')}
+              onPress={() => handleThemeSelect('light')}
             />
           </View>
         </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchCopy}>
-            <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
-              Neck &amp; Concussion Safety Guardrail
-            </Text>
-            <Text style={[styles.switchSub, { color: colors.textMuted }]}>
-              Enforce isometric warm-up checks prior to contact lifts
-            </Text>
-          </View>
-          <Switch
-            value={neckGuardrail}
-            onValueChange={setNeckGuardrail}
-            trackColor={{ false: colors.borderSubtle, true: colors.accentPrimary }}
-            thumbColor={colors.textOnAccent}
-          />
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchCopy}>
-            <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
-              Haptic Rest &amp; Sprint Timers
-            </Text>
-            <Text style={[styles.switchSub, { color: colors.textMuted }]}>
-              Vibrate watch &amp; phone on repeat sprint countdown
-            </Text>
-          </View>
-          <Switch
-            value={hapticTimers}
-            onValueChange={setHapticTimers}
-            trackColor={{ false: colors.borderSubtle, true: colors.accentPrimary }}
-            thumbColor={colors.textOnAccent}
-          />
-        </View>
-
-        <BadgePill label="HIPAA Biometric Vault Enabled" tone="connected" dot />
       </GradientCard>
 
       <AppButton
@@ -240,14 +300,21 @@ export function ProfileScreen({
         onPress={onLogOut}
         variant="danger"
       />
-      <Text style={[styles.versionFooter, { color: colors.textMuted }]}>
-        AthleteFit Pro Mobile • Gradient 04 v2.4.0
-      </Text>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  mutedText: {
+    ...typography.captionLabel,
+  },
   scroll: {
     padding: spacing.lg,
     paddingBottom: spacing.xxxl,
@@ -274,20 +341,20 @@ const styles = StyleSheet.create({
   },
   heroInfo: {
     flex: 1,
-    gap: 5,
+    gap: 4,
+    alignItems: 'flex-start',
   },
   nameTitle: {
     ...typography.heading1,
-    fontSize: 22,
   },
   roleText: {
     ...typography.captionLabel,
+    marginBottom: 4,
   },
   statSummaryBar: {
     borderRadius: radii.md,
     borderWidth: 1,
-    padding: spacing.sm,
-    alignItems: 'center',
+    padding: spacing.md,
   },
   statSummaryText: {
     ...typography.captionBold,
@@ -299,7 +366,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
   },
   sectionTitle: {
     ...typography.heading2,
@@ -321,64 +387,39 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderWidth: 1,
     padding: spacing.md,
-    gap: 2,
+    gap: 3,
   },
   bioLabel: {
     ...typography.captionLabel,
     fontSize: 11,
   },
   bioVal: {
-    ...typography.metricBold,
+    ...typography.heading2,
   },
   deviceRow: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderRadius: radii.md,
-    borderWidth: 1,
-    padding: spacing.md,
   },
   deviceName: {
-    ...typography.bodyMedium,
-    fontWeight: '600',
+    ...typography.captionBold,
   },
   clubLine: {
-    ...typography.bodyRegular,
-    fontSize: 14,
+    ...typography.bodyMedium,
   },
   themeRow: {
     gap: 8,
   },
   prefLabel: {
-    ...typography.micro,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
+    ...typography.captionBold,
   },
   pillRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  switchCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  switchTitle: {
-    ...typography.bodyMedium,
-    fontWeight: '600',
-  },
-  switchSub: {
-    ...typography.captionLabel,
-  },
-  versionFooter: {
-    ...typography.captionLabel,
-    textAlign: 'center',
-    fontSize: 11,
   },
 });

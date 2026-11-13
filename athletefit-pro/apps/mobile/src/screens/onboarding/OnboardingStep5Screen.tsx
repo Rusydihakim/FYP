@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import { verifyClubInviteCode } from '@athletefit/database';
+import { supabase } from '../../lib/supabase';
 import { useTheme } from '../../theme/ThemeContext';
 import {
   AppButton,
@@ -20,25 +22,50 @@ import { OnboardingState } from '../../types/navigation';
 
 interface OnboardingStep5Props {
   state: OnboardingState;
+  saving?: boolean;
   onChange: (patch: Partial<OnboardingState>) => void;
   onBack: () => void;
   onGeneratePlan: () => void;
 }
 
 const CALIBRATION_CHECKS = [
-  'Positional Load Engine locked to Rugby Backline / Forward splits',
+  'Positional Load Engine configured for Rugby Union',
   'Match-Week taper & Bronco VO2 thresholds computed',
-  'Sensors Synced (3/3) • Telemetry Latency: 14ms',
+  'Athlete biometrics & club membership saved to Supabase',
 ];
 
 export function OnboardingStep5Screen({
   state,
+  saving = false,
   onChange,
   onBack,
   onGeneratePlan,
 }: OnboardingStep5Props) {
   const { colors } = useTheme();
-  const codeChars = state.coachCode.padEnd(6, ' ').slice(0, 6).split('');
+  const [verifiedClub, setVerifiedClub] = useState<{
+    organizationName: string;
+    coachName: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function lookupCode() {
+      if (state.independentMode || state.coachCode.trim().length < 4) {
+        setVerifiedClub(null);
+        return;
+      }
+      const res = await verifyClubInviteCode(supabase, state.coachCode);
+      if (active) {
+        setVerifiedClub(
+          res ? { organizationName: res.organizationName, coachName: res.coachName } : null
+        );
+      }
+    }
+    lookupCode().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [state.coachCode, state.independentMode]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgApp }]}>
@@ -59,57 +86,40 @@ export function OnboardingStep5Screen({
             Training with a Rugby Coach?
           </Text>
           <Text style={[styles.subhead, { color: colors.textMuted }]}>
-            Link your squad invite code to sync daily S&amp;C programming, GPS load alerts, and video cues.
+            Enter your club invite code (e.g. HARLEQ2026) to look up your organization directly in PostgreSQL.
           </Text>
         </View>
 
         <GradientCard style={styles.codeCard}>
           <View style={styles.rowBetween}>
             <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
-              COACH INVITE CODE
+              CLUB INVITE CODE
             </Text>
-            <BadgePill label="Verified Club Invite" tone="connected" dot />
-          </View>
-
-          <View style={styles.codeBoxesRow}>
-            {codeChars.map((ch, idx) => (
-              <View
-                key={`${idx}-${ch}`}
-                style={[
-                  styles.codeBox,
-                  {
-                    backgroundColor: colors.bgInner,
-                    borderColor: state.independentMode
-                      ? colors.borderSubtle
-                      : colors.accentPrimary,
-                  },
-                ]}
-              >
-                <Text style={[styles.codeChar, { color: colors.textPrimary }]}>
-                  {ch}
-                </Text>
-              </View>
-            ))}
+            <BadgePill
+              label={verifiedClub ? 'Verified in DB' : 'Optional Link'}
+              tone={verifiedClub ? 'connected' : 'neutral'}
+              dot={Boolean(verifiedClub)}
+            />
           </View>
 
           <TextInput
             value={state.coachCode}
-            onChangeText={(txt) => onChange({ coachCode: txt.toUpperCase().slice(0, 6) })}
+            onChangeText={(txt) => onChange({ coachCode: txt.toUpperCase().slice(0, 12) })}
             editable={!state.independentMode}
-            placeholder="ATH892"
+            placeholder="HARLEQ2026"
             placeholderTextColor={colors.textMuted}
             style={[
               styles.codeInput,
               {
                 backgroundColor: colors.bgInner,
-                borderColor: colors.borderSubtle,
+                borderColor: verifiedClub ? colors.accentPrimary : colors.borderSubtle,
                 color: colors.textPrimary,
                 opacity: state.independentMode ? 0.45 : 1,
               },
             ]}
           />
 
-          {!state.independentMode ? (
+          {!state.independentMode && verifiedClub ? (
             <View
               style={[
                 styles.coachPreview,
@@ -117,14 +127,16 @@ export function OnboardingStep5Screen({
               ]}
             >
               <View style={[styles.coachAvatar, { backgroundColor: colors.accentTertiary }]}>
-                <Text style={[styles.coachInitials, { color: '#FFFFFF' }]}>ZG</Text>
+                <Text style={[styles.coachInitials, { color: '#FFFFFF' }]}>
+                  {verifiedClub.coachName.slice(0, 2).toUpperCase()}
+                </Text>
               </View>
               <View style={styles.coachInfo}>
                 <Text style={[styles.coachName, { color: colors.textPrimary }]}>
-                  Coach Zarif Ghazzi ✓
+                  {verifiedClub.coachName} ✓
                 </Text>
                 <Text style={[styles.coachRole, { color: colors.textMuted }]}>
-                  Head of Rugby S&amp;C • Premier Division 1st XV
+                  {verifiedClub.organizationName}
                 </Text>
               </View>
             </View>
@@ -155,7 +167,7 @@ export function OnboardingStep5Screen({
             <Text style={[styles.engineTitle, { color: colors.textPrimary }]}>
               AI Calibration Engine
             </Text>
-            <BadgePill label="Engine Armed" tone="lime" dot />
+            <BadgePill label="Ready to Save" tone="lime" dot />
           </View>
           <View style={styles.checkList}>
             {CALIBRATION_CHECKS.map((line) => (
@@ -168,7 +180,8 @@ export function OnboardingStep5Screen({
         </GradientCard>
 
         <AppButton
-          label="GENERATE MY RUGBY PLAN  🚀"
+          label={saving ? 'Saving Onboarding to Supabase...' : 'SAVE & OPEN DASHBOARD  🚀'}
+          disabled={saving}
           onPress={onGeneratePlan}
           variant="primary"
         />
@@ -206,29 +219,14 @@ const styles = StyleSheet.create({
     ...typography.micro,
     letterSpacing: 0.8,
   },
-  codeBoxesRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  codeBox: {
-    flex: 1,
+  codeInput: {
     height: 48,
     borderRadius: radii.md,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  codeChar: {
-    ...typography.metricBold,
-  },
-  codeInput: {
-    height: 44,
-    borderRadius: radii.md,
-    borderWidth: 1,
     paddingHorizontal: spacing.md,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 2,
+    letterSpacing: 1.5,
   },
   coachPreview: {
     flexDirection: 'row',

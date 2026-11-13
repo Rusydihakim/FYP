@@ -1,6 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import {
+  getCoachOrganizationContext,
+  type OrganizationSummary,
+  type RosterAthleteRow,
+} from '@athletefit/database';
+import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme/ThemeContext';
 import {
   AppButton,
@@ -10,65 +16,109 @@ import {
 } from '../components/AppPrimitives';
 
 interface CoachMobileTabsProps {
+  userId: string;
   onLogOut: () => void;
 }
 
-const PITCH_SQUAD = [
-  { name: 'Eliya Sofea', pos: 'Fly-half (#10)', readiness: '88%', load: 'Optimal' },
-  { name: 'Marcus Vance', pos: 'Openside (#7)', readiness: '79%', load: 'High HSR' },
-  { name: 'Liam Kalu', pos: 'Tighthead (#3)', readiness: '91%', load: 'Primed' },
-];
-
-export function CoachMobileTabs({ onLogOut }: CoachMobileTabsProps) {
+export function CoachMobileTabs({ userId, onLogOut }: CoachMobileTabsProps) {
   const { colors } = useTheme();
+  const [organization, setOrganization] = useState<OrganizationSummary | null>(null);
+  const [roster, setRoster] = useState<RosterAthleteRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const ctx = await getCoachOrganizationContext(supabase, userId);
+        if (!active) return;
+        setOrganization(ctx.organization);
+        setRoster(ctx.roster);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgApp }]}>
       <StackHeader
         title="Pitch-Side Console"
-        subtitle="Harlequins RFC • Live Node A"
+        subtitle={organization ? `${organization.name} • Live DB` : 'Club Command'}
         rightSlot={<BadgePill label="Coach Live" tone="connected" dot />}
       />
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <GradientCard highlightBorder style={styles.card}>
-          <BadgePill label="GPS RTK FIX 0.02M • ANT+ UWB" tone="lime" dot />
+          <BadgePill
+            label={
+              organization
+                ? `INVITE CODE: ${organization.inviteCode}`
+                : 'SUPABASE CONNECTED'
+            }
+            tone="lime"
+            dot
+          />
           <Text style={[styles.title, { color: colors.textPrimary }]}>
-            MD-3 Match Preparation Squad View
+            Squad Match Readiness Overview ({roster.length})
           </Text>
           <Text style={[styles.sub, { color: colors.textMuted }]}>
-            All live athlete telemetry pods connected. Tap below to switch back to athlete auth or mobile workflow.
+            Live roster, readiness percentages, and medical contact holds synced directly from PostgreSQL.
           </Text>
         </GradientCard>
 
-        {PITCH_SQUAD.map((player) => (
-          <View
-            key={player.name}
-            style={[
-              styles.playerRow,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
-            ]}
-          >
-            <View>
-              <Text style={[styles.playerName, { color: colors.textPrimary }]}>
-                {player.name}
-              </Text>
-              <Text style={[styles.playerPos, { color: colors.textMuted }]}>
-                {player.pos}
-              </Text>
+        {loading ? (
+          <Text style={{ color: colors.textMuted }}>Loading club roster...</Text>
+        ) : roster.length === 0 ? (
+          <Text style={{ color: colors.textMuted }}>
+            No squad athletes linked to this club yet.
+          </Text>
+        ) : (
+          roster.map((player) => (
+            <View
+              key={player.id}
+              style={[
+                styles.playerRow,
+                { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <View>
+                <Text style={[styles.playerName, { color: colors.textPrimary }]}>
+                  #{player.jerseyNumber || '—'} {player.fullName}
+                </Text>
+                <Text style={[styles.playerPos, { color: colors.textMuted }]}>
+                  {player.unit} • {player.positionTitle}
+                </Text>
+              </View>
+              <View style={styles.playerRight}>
+                <Text style={[styles.playerScore, { color: colors.accentPrimary }]}>
+                  {player.readinessScore !== null ? `${player.readinessScore}%` : '—'}
+                </Text>
+                <Text
+                  style={[
+                    styles.playerLoad,
+                    {
+                      color:
+                        player.status === 'cleared'
+                          ? colors.statusConnected
+                          : player.status === 'modified'
+                            ? colors.statusWarning
+                            : colors.statusDanger,
+                    },
+                  ]}
+                >
+                  {player.contactCleared ? player.status : 'non-contact'}
+                </Text>
+              </View>
             </View>
-            <View style={styles.playerRight}>
-              <Text style={[styles.playerScore, { color: colors.accentPrimary }]}>
-                {player.readiness}
-              </Text>
-              <Text style={[styles.playerLoad, { color: colors.statusConnected }]}>
-                {player.load}
-              </Text>
-            </View>
-          </View>
-        ))}
+          ))
+        )}
 
-        <AppButton label="Return to Auth Gateway" onPress={onLogOut} variant="secondary" />
+        <AppButton label="Sign Out" onPress={onLogOut} variant="secondary" />
       </ScrollView>
     </SafeAreaView>
   );

@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import { supabase } from '../../lib/supabase';
 import { useTheme } from '../../theme/ThemeContext';
 import {
   AppButton,
@@ -20,8 +21,8 @@ import {
 
 interface UnifiedAuthScreenProps {
   onBack: () => void;
-  onAthleteSuccess: (isNewRegistration: boolean) => void;
-  onCoachSuccess: () => void;
+  onAthleteSuccess: (userId: string, isNewRegistration: boolean) => void;
+  onCoachSuccess: (userId: string) => void;
 }
 
 export function UnifiedAuthScreen({
@@ -34,19 +35,15 @@ export function UnifiedAuthScreen({
   const [authTab, setAuthTab] = useState<'signin' | 'register'>('signin');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Athlete fields
-  const [fullName, setFullName] = useState('Eliya Sofea (Fly-half)');
-  const [athleteEmail, setAthleteEmail] = useState('eliya.sofea@harlequins.club');
-  const [athleteKey, setAthleteKey] = useState('TelemetryPass2026!');
-  const [faceIdVerified, setFaceIdVerified] = useState(false);
-
-  // Coach fields
-  const [clubId, setClubId] = useState('HARLEQUINS-RFC-1ST');
-  const [staffHandle, setStaffHandle] = useState('coach.vance@harlequins.co.uk');
-  const [masterKey, setMasterKey] = useState('TacticalNode#99');
-  const [otpDigits] = useState(['8', '4', '2', '9', '1', '0']);
-  const [otpRemaining, setOtpRemaining] = useState(24);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [clubCode, setClubCode] = useState('');
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpRemaining, setOtpRemaining] = useState(30);
   const [matchDayMode, setMatchDayMode] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (role !== 'coach') return;
@@ -55,6 +52,69 @@ export function UnifiedAuthScreen({
     }, 1000);
     return () => clearInterval(timer);
   }, [role]);
+
+  const handleAuthenticate = async () => {
+    setErrorMessage(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setErrorMessage('Please enter both email and password.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (role === 'athlete' && authTab === 'register') {
+        const { data, error } = await supabase.auth.signUp({
+          email: trimmedEmail,
+          password,
+          options: {
+            data: { full_name: fullName.trim() || trimmedEmail.split('@')[0], role: 'athlete' },
+          },
+        });
+        if (error || !data.user) {
+          setErrorMessage(error?.message ?? 'Unable to create athlete account.');
+          return;
+        }
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          email: trimmedEmail,
+          full_name: fullName.trim() || trimmedEmail.split('@')[0],
+          role: 'athlete',
+          preferred_theme: 'dark',
+        });
+        onAthleteSuccess(data.user.id, true);
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+      if (error || !data.user) {
+        setErrorMessage(error?.message ?? 'Invalid login credentials.');
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.user.id)
+        .maybeSingle();
+
+      const resolvedRole = profile?.role ?? role;
+      const isCoachRole = ['coach', 'head_coach', 'physio', 'admin'].includes(resolvedRole);
+
+      if (isCoachRole) {
+        onCoachSuccess(data.user.id);
+      } else {
+        onAthleteSuccess(data.user.id, false);
+      }
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgApp }]}>
@@ -76,7 +136,10 @@ export function UnifiedAuthScreen({
           ]}
         >
           <TouchableOpacity
-            onPress={() => setRole('athlete')}
+            onPress={() => {
+              setRole('athlete');
+              setErrorMessage(null);
+            }}
             style={[
               styles.roleBtn,
               role === 'athlete' && { backgroundColor: colors.accentPrimary },
@@ -92,7 +155,10 @@ export function UnifiedAuthScreen({
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => setRole('coach')}
+            onPress={() => {
+              setRole('coach');
+              setErrorMessage(null);
+            }}
             style={[
               styles.roleBtn,
               role === 'coach' && { backgroundColor: colors.accentPrimary },
@@ -108,6 +174,19 @@ export function UnifiedAuthScreen({
             </Text>
           </TouchableOpacity>
         </View>
+
+        {errorMessage ? (
+          <View
+            style={[
+              styles.errorBanner,
+              { backgroundColor: colors.dangerBg, borderColor: colors.statusDanger },
+            ]}
+          >
+            <Text style={[styles.errorText, { color: colors.statusDanger }]}>
+              {errorMessage}
+            </Text>
+          </View>
+        ) : null}
 
         {role === 'athlete' ? (
           <View style={styles.formStack}>
@@ -146,58 +225,16 @@ export function UnifiedAuthScreen({
               </TouchableOpacity>
             </View>
 
-            <GradientCard style={styles.biometricCard}>
-              <View style={styles.biometricRow}>
-                <View style={styles.biometricTextCol}>
-                  <Text style={[styles.biometricTitle, { color: colors.textPrimary }]}>
-                    Biometric Pass • Face ID
-                  </Text>
-                  <Text style={[styles.biometricSub, { color: colors.textMuted }]}>
-                    {faceIdVerified
-                      ? 'Identity verified • Encrypted token unlocked'
-                      : 'Instant vault sign-in for registered telemetry pod'}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => setFaceIdVerified(true)}
-                  style={[
-                    styles.faceIdBtn,
-                    {
-                      backgroundColor: faceIdVerified
-                        ? colors.successBg
-                        : colors.accentPrimarySoft,
-                      borderColor: faceIdVerified
-                        ? colors.statusConnected
-                        : colors.accentPrimary,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.faceIdBtnText,
-                      {
-                        color: faceIdVerified
-                          ? colors.statusConnected
-                          : colors.accentPrimary,
-                      },
-                    ]}
-                  >
-                    {faceIdVerified ? '✓ Verified' : 'Authorize'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </GradientCard>
-
             <GradientCard style={styles.inputCard}>
               {authTab === 'register' ? (
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                    Full Name & Position
+                    Full Name
                   </Text>
                   <TextInput
                     value={fullName}
                     onChangeText={setFullName}
-                    placeholder="Eliya Sofea (Fly-half)"
+                    placeholder="Enter athlete full name"
                     placeholderTextColor={colors.textMuted}
                     style={[
                       styles.input,
@@ -216,8 +253,8 @@ export function UnifiedAuthScreen({
                   Athlete Email
                 </Text>
                 <TextInput
-                  value={athleteEmail}
-                  onChangeText={setAthleteEmail}
+                  value={email}
+                  onChangeText={setEmail}
                   autoCapitalize="none"
                   keyboardType="email-address"
                   placeholder="athlete@club.com"
@@ -236,7 +273,7 @@ export function UnifiedAuthScreen({
               <View style={styles.fieldGroup}>
                 <View style={styles.fieldLabelRow}>
                   <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                    Telemetry Key / Password
+                    Password
                   </Text>
                   <TouchableOpacity onPress={() => setShowPassword((prev) => !prev)}>
                     <Text style={[styles.toggleShow, { color: colors.accentPrimary }]}>
@@ -245,8 +282,8 @@ export function UnifiedAuthScreen({
                   </TouchableOpacity>
                 </View>
                 <TextInput
-                  value={athleteKey}
-                  onChangeText={setAthleteKey}
+                  value={password}
+                  onChangeText={setPassword}
                   secureTextEntry={!showPassword}
                   placeholder="••••••••••••"
                   placeholderTextColor={colors.textMuted}
@@ -264,9 +301,14 @@ export function UnifiedAuthScreen({
 
             <AppButton
               label={
-                authTab === 'signin' ? 'Sign In as Athlete  →' : 'Register Telemetry Pod  →'
+                submitting
+                  ? 'Authenticating...'
+                  : authTab === 'signin'
+                    ? 'Sign In as Athlete  →'
+                    : 'Register Telemetry Pod  →'
               }
-              onPress={() => onAthleteSuccess(authTab === 'register')}
+              disabled={submitting}
+              onPress={handleAuthenticate}
               variant="primary"
             />
           </View>
@@ -274,26 +316,25 @@ export function UnifiedAuthScreen({
           <View style={styles.formStack}>
             <GradientCard highlightBorder style={styles.tacticalBanner}>
               <View style={styles.tacticalTop}>
-                <BadgePill label="Pitch-Side Tactical Node • LIVE DOCK" tone="connected" dot />
+                <BadgePill label="Pitch-Side Tactical Node • SUPABASE AUTH" tone="connected" dot />
                 <BadgePill label="Staff Auth" tone="orchid" />
               </View>
               <Text style={[styles.tacticalDesc, { color: colors.textMuted }]}>
-                Connect directly to Twickenham Pitch Node A telemetry, GPS RTK relays, and squad readiness alerts.
+                Authenticate with your club staff credentials to inspect live squad readiness and injury clearance status.
               </Text>
             </GradientCard>
 
             <GradientCard style={styles.inputCard}>
               <View style={styles.fieldGroup}>
-                <View style={styles.fieldLabelRow}>
-                  <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                    Club Franchise ID
-                  </Text>
-                  <BadgePill label="Verified Club Node" tone="connected" />
-                </View>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
+                  Club Invite / Franchise Code (Optional)
+                </Text>
                 <TextInput
-                  value={clubId}
-                  onChangeText={setClubId}
+                  value={clubCode}
+                  onChangeText={setClubCode}
                   autoCapitalize="characters"
+                  placeholder="HARLEQ2026"
+                  placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
                     {
@@ -307,12 +348,15 @@ export function UnifiedAuthScreen({
 
               <View style={styles.fieldGroup}>
                 <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                  Staff Master Handle
+                  Staff Email
                 </Text>
                 <TextInput
-                  value={staffHandle}
-                  onChangeText={setStaffHandle}
+                  value={email}
+                  onChangeText={setEmail}
                   autoCapitalize="none"
+                  keyboardType="email-address"
+                  placeholder="coach@club.com"
+                  placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
                     {
@@ -326,12 +370,14 @@ export function UnifiedAuthScreen({
 
               <View style={styles.fieldGroup}>
                 <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                  Master Tactical Key
+                  Password
                 </Text>
                 <TextInput
-                  value={masterKey}
-                  onChangeText={setMasterKey}
+                  value={password}
+                  onChangeText={setPassword}
                   secureTextEntry={!showPassword}
+                  placeholder="••••••••••••"
+                  placeholderTextColor={colors.textMuted}
                   style={[
                     styles.input,
                     {
@@ -346,35 +392,33 @@ export function UnifiedAuthScreen({
               <View style={styles.fieldGroup}>
                 <View style={styles.fieldLabelRow}>
                   <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                    2FA Authenticator Challenge
+                    2FA Token (Optional)
                   </Text>
                   <Text style={[styles.otpCountdown, { color: colors.accentSecondary }]}>
-                    {otpRemaining}s REMAINING
+                    {otpRemaining}s WINDOW
                   </Text>
                 </View>
                 <View style={styles.otpRow}>
                   {otpDigits.map((digit, index) => (
-                    <View
-                      key={`${index}-${digit}`}
+                    <TextInput
+                      key={index}
+                      value={digit}
+                      maxLength={1}
+                      keyboardType="numeric"
+                      onChangeText={(txt) =>
+                        setOtpDigits((prev) => prev.map((d, i) => (i === index ? txt : d)))
+                      }
                       style={[
                         styles.otpBox,
                         {
                           backgroundColor: colors.bgInner,
-                          borderColor: colors.accentPrimary,
+                          borderColor: colors.borderSubtle,
+                          color: colors.textPrimary,
                         },
                       ]}
-                    >
-                      <Text style={[styles.otpDigit, { color: colors.textPrimary }]}>
-                        {digit}
-                      </Text>
-                    </View>
+                    />
                   ))}
                 </View>
-                <TouchableOpacity onPress={() => setOtpRemaining(30)}>
-                  <Text style={[styles.resendLink, { color: colors.accentPrimary }]}>
-                    Resend Token
-                  </Text>
-                </TouchableOpacity>
               </View>
 
               <View
@@ -388,7 +432,7 @@ export function UnifiedAuthScreen({
                     Match Day Session Mode
                   </Text>
                   <Text style={[styles.matchModeSub, { color: colors.textMuted }]}>
-                    Keep pitch-side console authenticated for 12 hours
+                    Persist encrypted AsyncStorage session token
                   </Text>
                 </View>
                 <Switch
@@ -401,24 +445,11 @@ export function UnifiedAuthScreen({
             </GradientCard>
 
             <AppButton
-              label="Authenticate Pitch-Side Console  →"
-              onPress={onCoachSuccess}
+              label={submitting ? 'Authenticating...' : 'Authenticate Pitch-Side Console  →'}
+              disabled={submitting}
+              onPress={handleAuthenticate}
               variant="primary"
             />
-
-            <View
-              style={[
-                styles.gatewayFooter,
-                { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
-              ]}
-            >
-              <Text style={[styles.gatewayTitle, { color: colors.textMuted }]}>
-                FIELD GATEWAY TELEMETRY
-              </Text>
-              <Text style={[styles.gatewayMeta, { color: colors.textPrimary }]}>
-                Twickenham Pitch Node A • GPS RTK FIX 0.02m • ANT+ Ultra-Wideband
-              </Text>
-            </View>
           </View>
         )}
       </ScrollView>
@@ -450,6 +481,14 @@ const styles = StyleSheet.create({
     ...typography.captionBold,
     fontSize: 13,
   },
+  errorBanner: {
+    borderRadius: radii.md,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
+  errorText: {
+    ...typography.captionBold,
+  },
   formStack: {
     gap: spacing.lg,
   },
@@ -467,35 +506,6 @@ const styles = StyleSheet.create({
   subTabText: {
     ...typography.bodyMedium,
     fontWeight: '700',
-  },
-  biometricCard: {
-    padding: spacing.md,
-  },
-  biometricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  biometricTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  biometricTitle: {
-    ...typography.bodyMedium,
-    fontWeight: '700',
-  },
-  biometricSub: {
-    ...typography.captionLabel,
-  },
-  faceIdBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-  },
-  faceIdBtnText: {
-    ...typography.captionBold,
   },
   inputCard: {
     gap: spacing.lg,
@@ -551,15 +561,9 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: radii.md,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  otpDigit: {
-    ...typography.metricBold,
-  },
-  resendLink: {
-    ...typography.captionBold,
-    alignSelf: 'flex-end',
+    textAlign: 'center',
+    fontSize: 18,
+    fontWeight: '700',
   },
   matchModeRow: {
     flexDirection: 'row',
@@ -580,20 +584,5 @@ const styles = StyleSheet.create({
   },
   matchModeSub: {
     ...typography.captionLabel,
-  },
-  gatewayFooter: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    padding: spacing.md,
-    gap: 4,
-    alignItems: 'center',
-  },
-  gatewayTitle: {
-    ...typography.micro,
-    letterSpacing: 0.7,
-  },
-  gatewayMeta: {
-    ...typography.captionLabel,
-    textAlign: 'center',
   },
 });

@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@athletefit/design-system/theme';
+import { toggleWearableConnection } from '@athletefit/database';
+import { supabase } from '../../lib/supabase';
 import { useTheme } from '../../theme/ThemeContext';
 import {
   AppButton,
@@ -15,10 +17,10 @@ import {
   GradientCard,
   StackHeader,
 } from '../../components/AppPrimitives';
-import { PulseWaveGraphic } from '../../components/TelemetryVisuals';
 import { OnboardingState } from '../../types/navigation';
 
 interface OnboardingStep4Props {
+  userId: string | null;
   state: OnboardingState;
   onChange: (patch: Partial<OnboardingState>) => void;
   onBack: () => void;
@@ -27,33 +29,34 @@ interface OnboardingStep4Props {
 
 const PROVIDERS = [
   {
+    key: 'apple_health' as const,
     name: 'Apple Health',
     detail: 'Apple Watch Ultra • Heart Rate, VO2 & HRV',
-    syncedNote: 'Synced 1m ago',
   },
   {
+    key: 'whoop' as const,
     name: 'WHOOP API',
     detail: 'WHOOP 4.0 • Strain, Sleep & HRV Recovery',
-    syncedNote: 'Live OAuth Stream',
   },
   {
+    key: 'garmin' as const,
     name: 'Garmin Connect IQ',
     detail: 'Pitch GPS, High-Speed Running & Sprint Telemetry',
-    syncedNote: 'ANT+ Bridge Ready',
   },
   {
+    key: 'health_connect' as const,
     name: 'Android Health Connect',
     detail: 'Cross-device steps, sleep & heart telemetry',
-    syncedNote: 'Ready to pair',
   },
   {
+    key: 'fitbit' as const,
     name: 'Fitbit API',
     detail: 'Resting heart rate & nightly sleep stages',
-    syncedNote: 'Cloud OAuth2',
   },
 ];
 
 export function OnboardingStep4Screen({
+  userId,
   state,
   onChange,
   onBack,
@@ -61,12 +64,19 @@ export function OnboardingStep4Screen({
 }: OnboardingStep4Props) {
   const { colors } = useTheme();
 
-  const toggleProvider = (providerName: string) => {
+  const handleToggleProvider = async (
+    providerKey: (typeof PROVIDERS)[number]['key'],
+    providerName: string
+  ) => {
     const isConnected = state.connectedWearables.includes(providerName);
     const next = isConnected
       ? state.connectedWearables.filter((w) => w !== providerName)
       : [...state.connectedWearables, providerName];
     onChange({ connectedWearables: next });
+
+    if (userId) {
+      await toggleWearableConnection(supabase, userId, providerKey, !isConnected).catch(() => {});
+    }
   };
 
   return (
@@ -88,31 +98,16 @@ export function OnboardingStep4Screen({
             Connect Your Wearables
           </Text>
           <Text style={[styles.subhead, { color: colors.textMuted }]}>
-            Stream live BLE heart rate, sprint GPS velocity, and overnight HRV directly into your rugby plan.
+            Toggle wearable providers to persist active sensor connections directly in Supabase wearable_connections.
           </Text>
         </View>
-
-        <GradientCard highlightBorder style={styles.liveCard}>
-          <View style={styles.liveHeader}>
-            <View>
-              <Text style={[styles.overline, { color: colors.textMuted }]}>
-                LIVE BLE TELEMETRY • APPLE WATCH ULTRA
-              </Text>
-              <Text style={[styles.liveBpm, { color: colors.textPrimary }]}>
-                68 <Text style={{ fontSize: 16, color: colors.accentPrimary }}>BPM</Text>
-              </Text>
-            </View>
-            <BadgePill label="Zone 1 (Recovery)" tone="connected" dot />
-          </View>
-          <PulseWaveGraphic accentColor={colors.statusConnected} />
-        </GradientCard>
 
         <View style={styles.providersList}>
           {PROVIDERS.map((provider) => {
             const connected = state.connectedWearables.includes(provider.name);
             return (
               <GradientCard
-                key={provider.name}
+                key={provider.key}
                 highlightBorder={connected}
                 style={styles.providerCard}
               >
@@ -131,18 +126,10 @@ export function OnboardingStep4Screen({
                     <Text style={[styles.providerDetail, { color: colors.textMuted }]}>
                       {provider.detail}
                     </Text>
-                    <Text
-                      style={[
-                        styles.providerSync,
-                        { color: connected ? colors.accentPrimary : colors.textMuted },
-                      ]}
-                    >
-                      {provider.syncedNote}
-                    </Text>
                   </View>
 
                   <TouchableOpacity
-                    onPress={() => toggleProvider(provider.name)}
+                    onPress={() => handleToggleProvider(provider.key, provider.name)}
                     style={[
                       styles.connectBtn,
                       {
@@ -199,23 +186,6 @@ const styles = StyleSheet.create({
   subhead: {
     ...typography.bodyRegular,
   },
-  liveCard: {
-    gap: spacing.md,
-  },
-  liveHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  overline: {
-    ...typography.micro,
-    letterSpacing: 0.7,
-  },
-  liveBpm: {
-    ...typography.metricBold,
-    fontSize: 30,
-    marginTop: 2,
-  },
   providersList: {
     gap: spacing.md,
   },
@@ -244,9 +214,6 @@ const styles = StyleSheet.create({
   },
   providerDetail: {
     ...typography.captionLabel,
-  },
-  providerSync: {
-    ...typography.micro,
   },
   connectBtn: {
     paddingHorizontal: 14,
