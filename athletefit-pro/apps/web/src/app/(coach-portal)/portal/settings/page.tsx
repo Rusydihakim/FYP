@@ -54,9 +54,6 @@ export default function ClubSettingsPage() {
   return (
     <div className="settings-container">
       <div className="settings-header">
-        <span className="settings-screen-tag">
-          [SCREEN W-09] CLUB SETTINGS, STAFF ROLES &amp; API CREDENTIALS
-        </span>
         <h1 className="settings-title">Club Staff &amp; System Integrations</h1>
       </div>
 

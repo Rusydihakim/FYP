@@ -68,9 +68,6 @@ export default function AthleteMessagesPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
       <div>
-        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)', fontWeight: 600 }}>
-          [SCREEN AW-06] ATHLETE WEB CHAT &amp; VIDEO SUBMISSION
-        </span>
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>Coach Direct Communication</h1>
       </div>
 

@@ -106,9 +106,6 @@ export default function AthleteWorkoutsPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-sm)' }}>
         <div>
-          <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)', fontWeight: 600 }}>
-            [SCREEN AW-03] WORKOUT LOGGER &amp; TONNAGE ARCHIVE
-          </span>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>
             {microDay} • {sessionTitle}
           </h1>

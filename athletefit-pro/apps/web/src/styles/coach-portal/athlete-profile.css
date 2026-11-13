@@ -19,18 +19,10 @@
     gap: var(--space-sm);
   }
 
-  .athlete-screen-tag {
-    font-size: 0.75rem;
-    font-family: var(--font-mono);
-    color: var(--accent-primary);
-    font-weight: 600;
-  }
-
   .athlete-title-row {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    margin-top: 0.25rem;
     flex-wrap: wrap;
   }
 
@@ -220,4 +212,3 @@
     font-size: 0.875rem;
   }
 }
-

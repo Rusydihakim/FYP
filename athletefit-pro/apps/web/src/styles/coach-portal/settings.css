@@ -14,14 +14,6 @@
   .settings-header {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .settings-screen-tag {
-    font-size: 0.75rem;
-    font-family: var(--font-mono);
-    color: var(--accent-primary);
-    font-weight: 600;
   }
 
   .settings-title {

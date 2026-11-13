@@ -101,9 +101,6 @@ export default function CoachMessagesPage() {
   return (
     <div className="messages-container">
       <div className="messages-header">
-        <span className="messages-screen-tag">
-          [SCREEN W-08] COACH COMMUNICATION &amp; VIDEO REVIEW HUB
-        </span>
         <h1 className="messages-title">Squad Video &amp; Feedback Desk</h1>
       </div>
 

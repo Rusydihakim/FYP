@@ -65,9 +65,6 @@ export default function AthleteAnalyticsPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
       <div>
-        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)', fontWeight: 600 }}>
-          [SCREEN AW-04] PERFORMANCE ANALYTICS &amp; RUGBY METRICS
-        </span>
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>Athletic Progress &amp; Bronco Trends</h1>
       </div>
 

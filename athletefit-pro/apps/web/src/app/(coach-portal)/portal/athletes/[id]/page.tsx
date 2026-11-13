@@ -1,5 +1,22 @@
 'use client';
 
+/**
+ * ==============================================================================
+ * AthleteFit Pro — Screen W-04: Positional Profile & Biometric Inspection
+ * ==============================================================================
+ * Function & Purpose of this Page:
+ * 1. Deep-Dive Athlete Telemetry: Displays granular individual biometrics, heart rate
+ *    zones (Z1 to Z5), HRV recovery logs, and physical test benchmarks (e.g. Bronco test).
+ * 2. Positional Unit Categorization: Identifies whether the athlete is in the Forwards
+ *    or Backs unit with specific rugby positional roles and anthropometrics (BMI, height, weight).
+ * 3. Return-To-Play & Medical Clearance: Real-time tracking of athlete collision status.
+ *    Allows coaches to toggle an athlete between "Full Contact Cleared" and "Medical Non-Contact Hold"
+ *    persisting changes atomically to Supabase with coach user audit tracking.
+ * 4. Microcycle Workout Schedule: Lists assigned, scheduled, and completed rugby training
+ *    sessions tailored to the athlete's position.
+ * ==============================================================================
+ */
+
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -10,8 +27,18 @@ import {
   toggleAthleteContactClearance,
 } from '@athletefit/database';
 
+/**
+ * Type representing the comprehensive athlete payload returned from the database,
+ * containing profile, biometric samples, readiness logs, benchmarks, and injuries.
+ */
 type DetailPayload = Awaited<ReturnType<typeof getAthleteFullDetail>>;
 
+/**
+ * Helper function: Formats raw seconds into human-readable minutes and seconds string.
+ * Example: 150 seconds -> "2:30 min"
+ * @param sec - Duration in seconds
+ * @returns Formatted string (e.g., "M:SS min")
+ */
 function formatDurationSeconds(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = Math.round(sec % 60);
@@ -19,14 +46,35 @@ function formatDurationSeconds(sec: number): string {
 }
 
 export default function AthleteInspectionPage() {
+  // Extract dynamic URL route parameter `/portal/athletes/[id]`
   const params = useParams<{ id: string }>();
   const athleteId = params?.id ?? '';
 
+  // ---------------------------------------------------------------------------
+  // Component State Variables
+  // ---------------------------------------------------------------------------
+  // Active inspection tab ('biometrics' | 'injuries' | 'workouts')
   const [activeTab, setActiveTab] = useState<'biometrics' | 'injuries' | 'workouts'>('biometrics');
+
+  // Complete athlete data fetched from Supabase
   const [detail, setDetail] = useState<DetailPayload | null>(null);
+
+  // Loading state while querying Supabase
   const [loading, setLoading] = useState(true);
+
+  // Mutation lock to prevent double clicks during contact clearance toggle
   const [toggling, setToggling] = useState(false);
 
+  /**
+   * Function: loadDetail
+   * Asynchronously queries Supabase via the shared database package to fetch:
+   * - Athlete core profile and anthropometrics (weight, height, BMI)
+   * - Squad membership and position
+   * - Historical and recent readiness logs (HRV rMSSD, recovery scores)
+   * - Physical performance benchmarks (Bronco, max sprint, strength)
+   * - Telemetry samples (heart rate zone points)
+   * - Active injury tracking and return-to-play records
+   */
   const loadDetail = async () => {
     if (!athleteId) return;
     setLoading(true);
@@ -39,15 +87,30 @@ export default function AthleteInspectionPage() {
     }
   };
 
+  /**
+   * Effect Hook: Triggers athlete data fetching whenever the `athleteId` route parameter changes
+   */
   useEffect(() => {
     loadDetail();
   }, [athleteId]);
 
+  // ---------------------------------------------------------------------------
+  // Business Logic: Return-to-Play & Contact Clearance Evaluation
+  // ---------------------------------------------------------------------------
+  // Check if there is an active injury record that has not yet been cleared
   const openHold = (detail?.injuries ?? []).find(
     (inj) => inj.cleared_at === null && inj.contact_cleared === false
   );
+  // Player is cleared for full contact only if there are no open injury holds
   const contactCleared = !openHold;
 
+  /**
+   * Handler: handleToggleContact
+   * Coaches can toggle the athlete's contact clearance status.
+   * - Identifies the current authenticated coach user ID for audit logging
+   * - Invokes `toggleAthleteContactClearance` in Supabase
+   * - Re-fetches updated telemetry and injury records to update the UI
+   */
   const handleToggleContact = async () => {
     if (!athleteId || toggling) return;
     setToggling(true);
@@ -64,6 +127,9 @@ export default function AthleteInspectionPage() {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // Conditional UI: Loading State
+  // ---------------------------------------------------------------------------
   if (loading) {
     return (
       <div className="athlete-container">
@@ -72,6 +138,9 @@ export default function AthleteInspectionPage() {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Conditional UI: Not Found State
+  // ---------------------------------------------------------------------------
   if (!detail?.profile) {
     return (
       <div className="athlete-container">
@@ -83,21 +152,26 @@ export default function AthleteInspectionPage() {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Biometric & Telemetry Data Aggregation
+  // ---------------------------------------------------------------------------
   const latestReadiness = detail.readinessLogs[0] ?? null;
   const latestBenchmark = detail.benchmarks[0] ?? null;
   const latestExecution = detail.executionLogs[0] ?? null;
   const zoneSamples = detail.telemetrySamples;
-  const z1Count = zoneSamples.filter((s) => (s.hr_zone ?? 0) <= 2).length;
-  const z4Count = zoneSamples.filter((s) => s.hr_zone === 4).length;
-  const z5Count = zoneSamples.filter((s) => s.hr_zone === 5).length;
+
+  // Filter heart rate zone samples into physiological training tiers
+  const z1Count = zoneSamples.filter((s) => (s.hr_zone ?? 0) <= 2).length; // Aerobic / recovery (Zones 1-2)
+  const z4Count = zoneSamples.filter((s) => s.hr_zone === 4).length;       // Anaerobic threshold (Zone 4)
+  const z5Count = zoneSamples.filter((s) => s.hr_zone === 5).length;       // Maximum sprint capacity (Zone 5)
 
   return (
     <div className="athlete-container">
+      {/* =======================================================================
+          Header Section: Back link, Athlete name, Jersey #, Clearance badge, Actions
+          ======================================================================= */}
       <div className="athlete-header">
         <div>
-          <span className="athlete-screen-tag">
-            [SCREEN W-04] POSITIONAL PROFILE &amp; BIOMETRIC INSPECTION
-          </span>
           <div className="athlete-title-row">
             <Link href="/portal/dashboard" className="athlete-back-link">
               ← Squad Roster
@@ -116,6 +190,7 @@ export default function AthleteInspectionPage() {
           </div>
         </div>
 
+        {/* Action Controls: Toggle Contact Clearance & Direct Messaging */}
         <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
           <button
             type="button"
@@ -135,7 +210,11 @@ export default function AthleteInspectionPage() {
         </div>
       </div>
 
+      {/* =======================================================================
+          Summary KPI Card: Positional Unit, Body Mass/Height, HRV, Benchmark
+          ======================================================================= */}
       <section className="athlete-summary-card">
+        {/* Metric 1: Positional Assignment (Forwards or Backs) */}
         <div className="athlete-summary-metric">
           <div className="athlete-metric-label">Positional Unit</div>
           <div className="athlete-metric-value">
@@ -143,6 +222,8 @@ export default function AthleteInspectionPage() {
             {detail.athleteProfile?.primary_position ?? detail.squadMember?.position_title ?? 'Squad'}
           </div>
         </div>
+
+        {/* Metric 2: Anthropometrics (Weight, Height, Body Mass Index) */}
         <div className="athlete-summary-metric">
           <div className="athlete-metric-label">Body Mass / Height</div>
           <div className="athlete-metric-value">
@@ -151,6 +232,8 @@ export default function AthleteInspectionPage() {
               : 'Not recorded'}
           </div>
         </div>
+
+        {/* Metric 3: Physiological Readiness (rMSSD HRV and overall Recovery %) */}
         <div className="athlete-summary-metric">
           <div className="athlete-metric-label">HRV (rMSSD) / Readiness</div>
           <div
@@ -165,6 +248,8 @@ export default function AthleteInspectionPage() {
             </span>
           </div>
         </div>
+
+        {/* Metric 4: Physical Performance Benchmark (e.g., Bronco Test) */}
         <div className="athlete-summary-metric">
           <div className="athlete-metric-label">
             {latestBenchmark?.test_type ?? 'Rugby Benchmark'}
@@ -177,6 +262,9 @@ export default function AthleteInspectionPage() {
         </div>
       </section>
 
+      {/* =======================================================================
+          Tab Navigation Bar: Switches between Biometrics, Injuries, and Workouts
+          ======================================================================= */}
       <div className="athlete-tabs-bar">
         {[
           { key: 'biometrics', label: 'Heart Rate & Strain Telemetry' },
@@ -194,7 +282,11 @@ export default function AthleteInspectionPage() {
         ))}
       </div>
 
+      {/* =======================================================================
+          Tab Panels Content
+          ======================================================================= */}
       <div className="athlete-tab-content">
+        {/* Tab 1: Biometrics & Heart Rate Zone Distribution */}
         {activeTab === 'biometrics' && (
           <div>
             <h3 className="athlete-section-title">
@@ -223,6 +315,7 @@ export default function AthleteInspectionPage() {
           </div>
         )}
 
+        {/* Tab 2: Injury Tracking & Return-To-Play (RTP) Protocol */}
         {activeTab === 'injuries' && (
           <div>
             <h3 className="athlete-section-title">Return to Play Protocol Tracker</h3>
@@ -251,6 +344,7 @@ export default function AthleteInspectionPage() {
           </div>
         )}
 
+        {/* Tab 3: Prescribed Microcycle Workouts */}
         {activeTab === 'workouts' && (
           <div>
             <h3 className="athlete-section-title">Scheduled &amp; Completed Rugby Sessions</h3>

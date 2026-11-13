@@ -52,9 +52,6 @@ export default function AthleteTrainingHub() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
       <div>
-        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)', fontWeight: 600 }}>
-          [SCREEN AW-02] ATHLETE WEB TRAINING HUB
-        </span>
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>Welcome Back, {firstName}</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
           {data?.organization?.name ?? 'Club Unassigned'} •{' '}

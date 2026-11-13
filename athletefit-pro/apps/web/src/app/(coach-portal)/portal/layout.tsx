@@ -1,5 +1,21 @@
 'use client';
 
+/**
+ * ==============================================================================
+ * AthleteFit Pro — Coach Portal Shell Layout
+ * ==============================================================================
+ * Function & Purpose:
+ * 1. Persistent Navigation Shell: Provides the global sidebar navigation, branding,
+ *    and collapsible menu across all coach desktop modules (W-01 to W-09).
+ * 2. Coach Authentication & Organization Context: Asynchronously identifies the signed-in
+ *    coach via Supabase Auth, retrieves their staff role, name, and squad context.
+ * 3. Dynamic Roster Routing: Resolves the first athlete ID from the database to enable
+ *    one-click routing into the squad roster inspection view.
+ * 4. Responsive Workspace Separation: Houses the top status bar and creates generous,
+ *    standardized spacing between the sticky sidebar and main application pages.
+ * ==============================================================================
+ */
+
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -7,6 +23,11 @@ import { createClient } from '../../../lib/supabase/client';
 import { getCoachOrganizationContext } from '@athletefit/database';
 import '../../../styles/coach-portal/layout.css';
 
+/**
+ * Helper function: Extract uppercase initials from coach's full name for avatar display
+ * @param name - The coach's full name (e.g., "John Smith")
+ * @returns 2-letter uppercase initials string (e.g., "JS") or fallback "AF"
+ */
 function getInitials(name: string | null | undefined): string {
   if (!name) return 'AF';
   return (
@@ -26,11 +47,23 @@ export default function CoachPortalLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+
+  // State: Sidebar expanded/collapsed toggle state
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+  // State: Authenticated coach profile details
   const [coachName, setCoachName] = useState<string>('Coaching Staff');
   const [coachRole, setCoachRole] = useState<string>('Performance Portal');
+
+  // State: Dynamic href pointing to the first athlete in the roster (defaults to dashboard if roster empty)
   const [firstAthleteHref, setFirstAthleteHref] = useState<string>('/portal/dashboard');
 
+  /**
+   * Effect Hook: Fetches current authenticated coach and organization context from Supabase
+   * - Retrieves current Supabase session user
+   * - Fetches organization staff record and roster list
+   * - Populates coach identity and dynamic squad roster navigation link
+   */
   useEffect(() => {
     let active = true;
     async function loadCoachHeader() {
@@ -61,12 +94,20 @@ export default function CoachPortalLayout({
     };
   }, []);
 
+  /**
+   * Handler: Sign Out
+   * Signs the current coach out of Supabase Auth and redirects to the login screen
+   */
   const handleSignOut = async () => {
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push('/login');
   };
 
+  /**
+   * Navigation links definition for the Coach Desktop Portal
+   * Includes icons, path, and active matching rules
+   */
   const navItems = [
     { label: 'Dashboard', href: '/portal/dashboard', icon: '📊', matchPrefix: '/portal/dashboard' },
     { label: 'Squad Roster', href: firstAthleteHref, icon: '👥', matchPrefix: '/portal/athletes' },
@@ -79,6 +120,9 @@ export default function CoachPortalLayout({
 
   return (
     <div className="portal-shell">
+      {/* =========================================================================
+          Sticky Navigation Sidebar: Brand logo, navigation menu, profile & signout
+          ========================================================================= */}
       <aside
         className="portal-sidebar"
         style={{
@@ -86,6 +130,7 @@ export default function CoachPortalLayout({
         }}
       >
         <div className="portal-sidebar-inner">
+          {/* Brand header with logo and toggle button */}
           <div className="portal-brand-header">
             <Link href="/portal/dashboard" className="portal-brand-link">
               <img
@@ -109,6 +154,7 @@ export default function CoachPortalLayout({
             </button>
           </div>
 
+          {/* Nav Items List */}
           <nav aria-label="Coach Portal navigation">
             <ul className="portal-nav-list">
               {navItems.map((item) => {
@@ -130,6 +176,7 @@ export default function CoachPortalLayout({
           </nav>
         </div>
 
+        {/* Coach profile summary card & Logout button */}
         <div className="portal-profile-card">
           {!isSidebarCollapsed && (
             <div className="portal-profile-row">
@@ -158,7 +205,11 @@ export default function CoachPortalLayout({
         </div>
       </aside>
 
+      {/* =========================================================================
+          Main Workspace Column: Header Bar and Page Content
+          ========================================================================= */}
       <div className="portal-main-col">
+        {/* Top Header: Holds global actions like Club Setup */}
         <header className="portal-header">
           <div className="portal-header-right">
             <Link href="/portal/onboarding" className="portal-setup-btn">
@@ -167,7 +218,8 @@ export default function CoachPortalLayout({
           </div>
         </header>
 
-        <main className="portal-content">{children}</main>
+        {/* Page Content: Padded workspace area separated from sidebar */}
+        <main className="portal-content portal-workspace">{children}</main>
       </div>
     </div>
   );

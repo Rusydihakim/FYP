@@ -39,7 +39,7 @@ export default function PlanBuilderPage() {
       if (!active) return;
       setCatalog(rows);
     }
-    loadCatalog().catch(() => {});
+    loadCatalog().catch(() => { });
     return () => {
       active = false;
     };
@@ -107,9 +107,6 @@ export default function PlanBuilderPage() {
     <div className="builder-container">
       <div className="builder-header">
         <div>
-          <span className="builder-screen-tag">
-            [SCREEN W-05] RUGBY PLAN AUTHORING STUDIO
-          </span>
           <h1 className="builder-title">Training Plan Studio</h1>
         </div>
 

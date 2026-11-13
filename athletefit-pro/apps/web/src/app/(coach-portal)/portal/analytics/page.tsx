@@ -69,9 +69,6 @@ export default function SquadTelemetryAnalyticsPage() {
     <div className="analytics-container">
       <div className="analytics-header">
         <div>
-          <span className="analytics-screen-tag">
-            [SCREEN W-07] SQUAD TELEMETRY &amp; BIOMETRIC AUDIT DESK
-          </span>
           <h1 className="analytics-title">Squad Biometric Analytics</h1>
         </div>
       </div>

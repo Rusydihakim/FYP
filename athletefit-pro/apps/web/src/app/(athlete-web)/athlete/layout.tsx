@@ -5,6 +5,19 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '../../../lib/supabase/client';
 import { getAthleteDashboardData } from '@athletefit/database';
+import '../../../styles/coach-portal/layout.css';
+
+function getInitials(name: string | null | undefined): string {
+  if (!name) return 'AF';
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || 'AF'
+  );
+}
 
 export default function AthleteWebLayout({
   children,
@@ -13,13 +26,17 @@ export default function AthleteWebLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [athleteName, setAthleteName] = useState<string>('Athlete');
-  const [readinessLabel, setReadinessLabel] = useState<string>('Loading...');
+  const [athleteRole, setAthleteRole] = useState<string>('Squad Athlete');
+  const [clubName, setClubName] = useState<string>('Harlequins RFC');
+  const [readinessLabel, setReadinessLabel] = useState<string>('Readiness: --%');
   const [readinessTone, setReadinessTone] = useState<string>('var(--text-muted)');
+  const [openHold, setOpenHold] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
-    async function loadHeader() {
+    async function loadAthleteHeader() {
       const supabase = createClient();
       const {
         data: { user },
@@ -32,6 +49,18 @@ export default function AthleteWebLayout({
         if (payload.profile?.full_name) {
           setAthleteName(payload.profile.full_name);
         }
+        if (payload.athleteProfile?.primary_position) {
+          setAthleteRole(payload.athleteProfile.primary_position);
+        } else if (payload.athleteProfile?.position_group) {
+          setAthleteRole(payload.athleteProfile.position_group.toUpperCase());
+        }
+        if (payload.organization?.name) {
+          setClubName(payload.organization.name);
+        }
+
+        const injury = (payload.openInjuries ?? []).find((i) => i.contact_cleared === false);
+        setOpenHold(Boolean(injury));
+
         const latest = payload.readinessLogs[0];
         if (latest) {
           setReadinessLabel(
@@ -51,7 +80,7 @@ export default function AthleteWebLayout({
         if (active) setReadinessLabel('Connected');
       }
     }
-    loadHeader();
+    loadAthleteHeader();
     return () => {
       active = false;
     };
@@ -63,133 +92,161 @@ export default function AthleteWebLayout({
     router.push('/login');
   };
 
-  const navLinks = [
-    { label: 'Training Hub', href: '/athlete/dashboard', icon: '⚡' },
-    { label: 'Workouts & History', href: '/athlete/workouts', icon: '🏋️' },
-    { label: 'Performance Analytics', href: '/athlete/analytics', icon: '📈' },
-    { label: 'My Devices (View-Only)', href: '/athlete/devices', icon: '⌚' },
-    { label: 'Coach Messages', href: '/athlete/messages', icon: '💬' },
+  const navItems = [
+    { label: 'Training Hub', href: '/athlete/dashboard', icon: '⚡', matchPrefix: '/athlete/dashboard' },
+    { label: 'Workouts & History', href: '/athlete/workouts', icon: '🏋️', matchPrefix: '/athlete/workouts' },
+    { label: 'Performance Analytics', href: '/athlete/analytics', icon: '📈', matchPrefix: '/athlete/analytics' },
+    { label: 'My Devices', href: '/athlete/devices', icon: '⌚', matchPrefix: '/athlete/devices' },
+    { label: 'Coach Messages', href: '/athlete/messages', icon: '💬', matchPrefix: '/athlete/messages' },
   ];
 
   return (
-    <div style={{ minHeight: '100dvh', backgroundColor: 'var(--bg-app)', display: 'flex', flexDirection: 'column' }}>
-      <header
+    <div className="portal-shell">
+      {/* Left Navigation Sidebar */}
+      <aside
+        className="portal-sidebar"
         style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 40,
-          height: '64px',
-          backgroundColor: 'color-mix(in oklab, var(--bg-surface), transparent 8%)',
-          backdropFilter: 'blur(12px)',
-          borderBottom: '1px solid var(--border-divider)',
-          paddingInline: 'var(--space-xl)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
+          width: isSidebarCollapsed ? 'var(--sidebar-collapsed-width)' : 'var(--sidebar-width)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-lg)' }}>
-          <Link
-            href="/athlete/dashboard"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 'var(--space-xs)',
-              fontWeight: 800,
-              fontSize: '1rem',
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-            }}
-          >
-            <img
-              src="/assets/logo.jpg"
-              alt="AthleteFit Pro Logo"
-              style={{
-                width: '30px',
-                height: '30px',
-                objectFit: 'cover',
-                borderRadius: 'var(--radius-sm)',
-                boxShadow: '0 0 8px color-mix(in oklab, var(--accent-primary), transparent 50%)',
-              }}
-            />
-            <span>
-              AthleteFit<span style={{ color: 'var(--accent-primary)' }}>PRO</span>
-            </span>
-            <span
-              style={{
-                fontSize: '0.6875rem',
-                fontFamily: 'var(--font-mono)',
-                backgroundColor: 'var(--bg-surface-elevated)',
-                paddingBlock: '2px',
-                paddingInline: '6px',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--accent-primary)',
-              }}
+        <div className="portal-sidebar-inner">
+          {/* Brand Header */}
+          <div className="portal-brand-header">
+            <Link href="/athlete/dashboard" className="portal-brand-link">
+              <img
+                src="/assets/logo.jpg"
+                alt="AthleteFit Pro Logo"
+                className="portal-brand-logo"
+              />
+              {!isSidebarCollapsed && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>
+                    AthleteFit<span className="portal-brand-accent">PRO</span>
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '0.625rem',
+                      fontFamily: 'var(--font-mono)',
+                      backgroundColor: 'var(--bg-surface-elevated)',
+                      paddingBlock: '2px',
+                      paddingInline: '5px',
+                      borderRadius: 'var(--radius-sm)',
+                      color: 'var(--accent-primary)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    ATHLETE
+                  </span>
+                </div>
+              )}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              aria-label="Toggle navigation sidebar"
+              className="portal-sidebar-toggle"
             >
-              ATHLETE
-            </span>
-          </Link>
+              {isSidebarCollapsed ? '▶' : '◀'}
+            </button>
+          </div>
 
-          <nav style={{ display: 'flex', gap: 'var(--space-xs)' }}>
-            {navLinks.map((item) => {
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  style={{
-                    paddingBlock: '0.375rem',
-                    paddingInline: '0.75rem',
-                    borderRadius: 'var(--radius-md)',
-                    fontSize: '0.8125rem',
-                    fontWeight: isActive ? 700 : 500,
-                    color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)',
-                    backgroundColor: isActive
-                      ? 'color-mix(in oklab, var(--accent-primary), transparent 88%)'
-                      : 'transparent',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.375rem',
-                    transition: 'all 150ms ease',
-                  }}
-                >
-                  <span>{item.icon}</span>
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+          {/* Navigation Links */}
+          <nav aria-label="Athlete Portal navigation">
+            <ul className="portal-nav-list">
+              {navItems.map((item) => {
+                const isActive =
+                  pathname === item.href || pathname.startsWith(item.matchPrefix);
+                return (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      className={`portal-nav-link ${isActive ? 'portal-nav-link--active' : ''}`}
+                    >
+                      <span aria-hidden="true" className="portal-nav-icon">{item.icon}</span>
+                      {!isSidebarCollapsed && <span>{item.label}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </nav>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>{athleteName}</div>
-            <div style={{ fontSize: '0.6875rem', color: readinessTone, fontFamily: 'var(--font-mono)' }}>
-              {readinessLabel}
+        {/* Athlete Profile Card & Logout */}
+        <div className="portal-profile-card">
+          {!isSidebarCollapsed && (
+            <div className="portal-profile-row">
+              <div
+                className="portal-avatar"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--color-midnight-indigo)',
+                }}
+              >
+                {getInitials(athleteName)}
+              </div>
+              <div className="portal-profile-info">
+                <div className="portal-profile-name">{athleteName}</div>
+                <div className="portal-profile-role">{athleteRole}</div>
+              </div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             onClick={handleSignOut}
+            className="portal-logout-link"
             style={{
-              fontSize: '0.75rem',
-              color: 'var(--text-muted)',
-              backgroundColor: 'transparent',
-              border: '1px solid var(--border-divider)',
-              paddingBlock: '0.25rem',
-              paddingInline: '0.625rem',
-              borderRadius: 'var(--radius-sm)',
+              width: '100%',
+              background: 'none',
+              border: 'none',
               cursor: 'pointer',
+              justifyContent: isSidebarCollapsed ? 'center' : 'flex-start',
             }}
           >
-            Sign Out ➔
+            <span aria-hidden="true">🚪</span>
+            {!isSidebarCollapsed && <span>Sign Out</span>}
           </button>
         </div>
-      </header>
+      </aside>
 
-      <main style={{ flex: 1, paddingBlock: 'var(--space-xl)', paddingInline: 'var(--space-xl)', maxWidth: '1400px', marginInline: 'auto', width: '100%', boxSizing: 'border-box' }}>
-        {children}
-      </main>
+      {/* Main Column */}
+      <div className="portal-main-col">
+        {/* Sticky Top Header Bar */}
+        <header className="portal-header">
+          <div>
+            <span className="portal-match-badge">
+              <span className="portal-match-badge__accent">🏉 {clubName}</span>
+            </span>
+          </div>
+
+          <div className="portal-header-right">
+            {openHold ? (
+              <span className="portal-alert-badge">
+                <span aria-hidden="true">⚠️</span> Medical Hold Active
+              </span>
+            ) : null}
+
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '0.8125rem', fontWeight: 700 }}>{athleteName}</div>
+              <div style={{ fontSize: '0.6875rem', color: readinessTone, fontFamily: 'var(--font-mono)' }}>
+                {readinessLabel}
+              </div>
+            </div>
+
+            <Link
+              href="/athlete/workouts"
+              className="portal-setup-btn"
+              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <span>⚡</span>
+              <span>Today&apos;s Workout</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Main Content Workspace */}
+        <main className="portal-workspace">{children}</main>
+      </div>
     </div>
   );
 }

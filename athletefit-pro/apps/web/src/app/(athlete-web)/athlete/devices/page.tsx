@@ -42,9 +42,6 @@ export default function AthleteDevicesPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
       <div>
-        <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)', fontWeight: 600 }}>
-          [SCREEN AW-05] CONNECTED DEVICES STATUS (VIEW ONLY)
-        </span>
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>My Connected Wearables</h1>
       </div>
 

@@ -88,9 +88,6 @@ export default function MatchSchedulePage() {
     <div className="schedule-container">
       <div className="schedule-header">
         <div>
-          <span className="schedule-screen-tag">
-            [SCREEN W-06] MATCH-WEEK MASTER CALENDAR &amp; DISPATCH
-          </span>
           <h1 className="schedule-title">Weekly Rugby Microcycle</h1>
         </div>
 

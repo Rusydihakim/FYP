@@ -19,18 +19,10 @@
     gap: var(--space-sm);
   }
 
-  .dashboard-screen-tag {
-    font-size: 0.75rem;
-    font-family: var(--font-mono);
-    color: var(--accent-primary);
-    fontWeight: 600;
-  }
-
   .dashboard-title {
     font-size: 1.75rem;
     font-weight: 800;
     letter-spacing: -0.02em;
-    margin-top: 0.25rem;
   }
 
   .dashboard-schedule-btn {
