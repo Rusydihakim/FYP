@@ -1,5 +1,6 @@
 import React from 'react';
-import { StatusBar } from 'react-native';
+import { StatusBar, AppRegistry } from 'react-native';
+import { registerRootComponent } from 'expo';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
@@ -20,3 +21,7 @@ export default function App() {
     </ThemeProvider>
   );
 }
+
+// Register the root component with both Expo and React Native AppRegistry to ensure 'main' is registered
+registerRootComponent(App);
+AppRegistry.registerComponent('main', () => App);
