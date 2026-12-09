@@ -8,10 +8,9 @@ type WearableRow = Awaited<ReturnType<typeof getAthleteAnalyticsData>>['wearable
 
 const PROVIDER_LABELS: Record<string, string> = {
   apple_health: 'Apple HealthKit',
-  whoop: 'WHOOP Cloud API',
+  mi_health: 'Mi Health API',
   garmin: 'Garmin Connect IQ',
   fitbit: 'Fitbit Web API',
-  health_connect: 'Android Health Connect',
 };
 
 export default function AthleteDevicesPage() {

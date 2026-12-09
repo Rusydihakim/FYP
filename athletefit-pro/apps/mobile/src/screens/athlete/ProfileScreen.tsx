@@ -229,7 +229,7 @@ export function ProfileScreen({
         </Text>
         {wearables.length === 0 ? (
           <Text style={[styles.mutedText, { color: colors.textMuted }]}>
-            No wearables paired. Run setup to connect Apple Health, Garmin, or WHOOP.
+            No wearables paired. Run setup to connect HealthKit, Mi Health, Garmin, or Fitbit.
           </Text>
         ) : (
           wearables.map((device) => (

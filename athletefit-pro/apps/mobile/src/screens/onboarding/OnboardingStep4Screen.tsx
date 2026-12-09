@@ -30,13 +30,13 @@ interface OnboardingStep4Props {
 const PROVIDERS = [
   {
     key: 'apple_health' as const,
-    name: 'Apple Health',
-    detail: 'Apple Watch Ultra • Heart Rate, VO2 & HRV',
+    name: 'Apple HealthKit',
+    detail: 'Apple Watch • Heart Rate, VO2 & HRV',
   },
   {
-    key: 'whoop' as const,
-    name: 'WHOOP API',
-    detail: 'WHOOP 4.0 • Strain, Sleep & HRV Recovery',
+    key: 'mi_health' as const,
+    name: 'Mi Health API',
+    detail: 'Xiaomi Mi Band & Watch • Sleep, HR & Steps',
   },
   {
     key: 'garmin' as const,
@@ -44,13 +44,8 @@ const PROVIDERS = [
     detail: 'Pitch GPS, High-Speed Running & Sprint Telemetry',
   },
   {
-    key: 'health_connect' as const,
-    name: 'Android Health Connect',
-    detail: 'Cross-device steps, sleep & heart telemetry',
-  },
-  {
     key: 'fitbit' as const,
-    name: 'Fitbit API',
+    name: 'Fitbit Web API',
     detail: 'Resting heart rate & nightly sleep stages',
   },
 ];

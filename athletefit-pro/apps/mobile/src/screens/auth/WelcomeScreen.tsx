@@ -20,7 +20,7 @@ const HIGHLIGHTS = [
   {
     icon: '⌚',
     title: 'IoT Pitch & Wearable Sync',
-    subtitle: 'Apple Watch Ultra • WHOOP • Garmin GPS',
+    subtitle: 'HealthKit • Mi Health • Garmin • Fitbit',
   },
   {
     icon: '⚡',

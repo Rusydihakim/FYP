@@ -61,9 +61,10 @@ export default function SquadTelemetryAnalyticsPage() {
     return { total: rows.length, activeCount, staleCount, latestSync };
   };
 
-  const whoop = wearablesByProvider('whoop');
+  const miHealth = wearablesByProvider('mi_health');
   const apple = wearablesByProvider('apple_health');
   const garmin = wearablesByProvider('garmin');
+  const fitbit = wearablesByProvider('fitbit');
 
   return (
     <div className="analytics-container">
@@ -122,12 +123,21 @@ export default function SquadTelemetryAnalyticsPage() {
         <h2 className="analytics-card-title">IoT Wearable Fleet Health</h2>
         <div className="analytics-fleet-grid">
           <div className="analytics-fleet-card">
-            <div className="analytics-fleet-name">WHOOP Cloud Fleet</div>
+            <div className="analytics-fleet-name">Mi Health API Fleet</div>
             <div className="analytics-fleet-count analytics-fleet-count--cleared">
-              {whoop.activeCount} / {whoop.total} Active
+              {miHealth.activeCount} / {miHealth.total} Active
             </div>
             <div className="analytics-fleet-meta">
-              {whoop.latestSync ? `Last sync: ${new Date(whoop.latestSync).toLocaleString()}` : 'No syncs recorded'}
+              {miHealth.latestSync ? `Last sync: ${new Date(miHealth.latestSync).toLocaleString()}` : 'No syncs recorded'}
+            </div>
+          </div>
+          <div className="analytics-fleet-card">
+            <div className="analytics-fleet-name">Fitbit Web API</div>
+            <div className="analytics-fleet-count analytics-fleet-count--cleared">
+              {fitbit.activeCount} / {fitbit.total} Active
+            </div>
+            <div className="analytics-fleet-meta">
+              {fitbit.latestSync ? `Last sync: ${new Date(fitbit.latestSync).toLocaleString()}` : 'No syncs recorded'}
             </div>
           </div>
           <div className="analytics-fleet-card">

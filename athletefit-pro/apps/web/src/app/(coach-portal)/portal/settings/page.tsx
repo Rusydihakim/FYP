@@ -30,7 +30,7 @@ export default function ClubSettingsPage() {
         if (!active) return;
         setStaff(ctx.staff);
 
-        const knownProviders = ['whoop', 'fitbit', 'garmin', 'apple_health'];
+        const knownProviders = ['mi_health', 'garmin', 'apple_health', 'fitbit'];
         setProviders(
           knownProviders.map((prov) => {
             const matching = telemetry.auditLogs.filter((l) => l.provider === prov);

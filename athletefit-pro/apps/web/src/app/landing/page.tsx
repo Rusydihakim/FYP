@@ -98,7 +98,7 @@ export default function LandingPage() {
             <div className="landing-stat-card">
               <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>IoT Wearable Fleet</span>
               <span className="landing-stat-val" style={{ color: 'var(--status-cleared)' }}>99.98% Live</span>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>WHOOP, Garmin &amp; Apple Health synced</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Mi Health, Garmin, HealthKit &amp; Fitbit synced</span>
             </div>
           </div>
         </div>
@@ -118,7 +118,7 @@ export default function LandingPage() {
             <div className="landing-feature-icon">⚡</div>
             <h3 className="landing-feature-title">250Hz Real-Time Ingestion</h3>
             <p className="landing-feature-desc">
-              Direct telemetry bridges for Apple HealthKit, WHOOP 4.0, Garmin Connect IQ, and Android Health Connect with automated outlier filtering.
+              Direct telemetry bridges for Apple HealthKit, Mi Health API, Garmin Connect IQ, and Fitbit Web API with automated outlier filtering.
             </p>
           </div>
 

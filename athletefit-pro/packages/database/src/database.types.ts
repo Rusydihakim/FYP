@@ -1184,7 +1184,7 @@ export type Database = {
       user_role: "athlete" | "coach" | "head_coach" | "physio" | "admin"
       wearable_provider:
         | "apple_health"
-        | "whoop"
+        | "mi_health"
         | "fitbit"
         | "garmin"
         | "health_connect"
@@ -1343,7 +1343,7 @@ export const Constants = {
       user_role: ["athlete", "coach", "head_coach", "physio", "admin"],
       wearable_provider: [
         "apple_health",
-        "whoop",
+        "mi_health",
         "fitbit",
         "garmin",
         "health_connect",

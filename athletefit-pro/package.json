@@ -11,6 +11,7 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "test": "rm -rf /tmp/athletefit-tests && ./node_modules/.bin/tsc --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir /tmp/athletefit-tests packages/sport-configs/tests/sport-configs.test.ts packages/design-system/tests/theme.test.ts packages/database/tests/queries.test.ts packages/database/tests/rls-security.test.ts apps/mobile/tests/wearables.test.ts && NODE_PATH=./node_modules node --test /tmp/athletefit-tests/packages/sport-configs/tests/sport-configs.test.js /tmp/athletefit-tests/packages/design-system/tests/theme.test.js /tmp/athletefit-tests/packages/database/tests/queries.test.js /tmp/athletefit-tests/packages/database/tests/rls-security.test.js /tmp/athletefit-tests/apps/mobile/tests/wearables.test.js",
     "db:types": "npx supabase gen types typescript --project-id tbzzoamfhdlbrbyqopbk > packages/database/src/database.types.ts"
   },
   "devDependencies": {

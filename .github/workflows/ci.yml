@@ -1,0 +1,41 @@
+name: AthleteFit Pro CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  typescript-and-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: athletefit-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: ./node_modules/.bin/tsc --noEmit -p apps/web/tsconfig.json
+      - run: ./node_modules/.bin/tsc --noEmit -p apps/mobile/tsconfig.json
+      - run: npm test
+      - name: Build Next.js Web Portal
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: example-anon-key
+        run: npm --workspace=@athletefit/web run build
+
+  ai-engine-pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: athletefit-pro/services/ai-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: pytest -v
