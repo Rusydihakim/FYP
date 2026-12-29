@@ -7,6 +7,23 @@ import { getSquadTelemetryOverview } from '@athletefit/database';
 
 type OverviewData = Awaited<ReturnType<typeof getSquadTelemetryOverview>>;
 
+interface AiAuditSummary {
+  total_athletes: number;
+  optimal_count: number;
+  attention_count: number;
+  critical_count: number;
+  computed_latency_ms: number;
+  results: Array<{
+    athlete_id: string;
+    full_name: string;
+    readiness_score: number;
+    readiness_state: string;
+    volume_scaling_factor: number;
+    recommendation_mode: string;
+    medical_hold: boolean;
+  }>;
+}
+
 function buildPolylinePath(values: number[], width = 800, height = 240): string {
   if (values.length === 0) return `M0,${height - 20} L${width},${height - 20}`;
   if (values.length === 1) {
@@ -27,6 +44,77 @@ function buildPolylinePath(values: number[], width = 800, height = 240): string 
 export default function SquadTelemetryAnalyticsPage() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiAudit, setAiAudit] = useState<AiAuditSummary | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const runAiSquadAudit = async () => {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const supabase = createClient();
+      const { data: logs } = await supabase
+        .from('daily_readiness_logs')
+        .select('athlete_id, hrv_rmssd, sleep_minutes, resting_heart_rate, collision_soreness_score, log_date')
+        .order('log_date', { ascending: false });
+
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, full_name, role')
+        .eq('role', 'athlete');
+
+      const { data: injuries } = await supabase
+        .from('athlete_injuries')
+        .select('athlete_id, contact_cleared, is_concussion, cleared_at')
+        .is('cleared_at', null);
+
+      const latestByAthlete = new Map<string, {
+        hrv_rmssd: number | null;
+        sleep_minutes: number | null;
+        resting_heart_rate: number | null;
+        collision_soreness_score: number | null;
+      }>();
+      for (const row of logs ?? []) {
+        if (!latestByAthlete.has(row.athlete_id)) {
+          latestByAthlete.set(row.athlete_id, row);
+        }
+      }
+
+      const athletesPayload = (profiles ?? []).map((p) => {
+        const latest = latestByAthlete.get(p.id);
+        const activeInjuries = (injuries ?? []).filter((i) => i.athlete_id === p.id);
+        const contactCleared = !activeInjuries.some((i) => i.contact_cleared === false);
+        const isConcussion = activeInjuries.some((i) => i.is_concussion === true);
+        return {
+          athlete_id: p.id,
+          full_name: p.full_name,
+          microcycle_day: 'MD-3',
+          hrv_rmssd: latest?.hrv_rmssd ? Number(latest.hrv_rmssd) : null,
+          sleep_minutes: latest?.sleep_minutes ?? null,
+          resting_heart_rate: latest?.resting_heart_rate ?? null,
+          collision_soreness_score: latest?.collision_soreness_score ?? null,
+          contact_cleared: contactCleared,
+          is_concussion: isConcussion,
+        };
+      });
+
+      const res = await fetch('/api/ai/readiness-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ athletes: athletesPayload }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAiError(json.error ?? 'AI Engine request failed.');
+        return;
+      }
+      setAiAudit(json as AiAuditSummary);
+    } catch (err: unknown) {
+      setAiError(err instanceof Error ? err.message : 'Unable to reach AI Engine.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -159,6 +247,72 @@ export default function SquadTelemetryAnalyticsPage() {
             </div>
           </div>
         </div>
+      </section>
+      <section className="analytics-card">
+        <div className="analytics-card-header">
+          <div>
+            <h2 className="analytics-card-title">AI Squad Readiness Audit</h2>
+            <p className="analytics-card-subtitle">
+              Powered by FastAPI Periodization &amp; Safety Engine (/api/ai/readiness-audit)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={runAiSquadAudit}
+            disabled={aiLoading}
+            style={{
+              paddingBlock: '0.5rem',
+              paddingInline: '1rem',
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--color-midnight-indigo)',
+              border: 'none',
+              borderRadius: 'var(--radius-md)',
+              fontWeight: 700,
+              fontSize: '0.8125rem',
+              cursor: 'pointer',
+            }}
+          >
+            {aiLoading ? 'Running AI Audit...' : 'Run AI Readiness Audit'}
+          </button>
+        </div>
+
+        {aiError ? (
+          <p style={{ color: 'var(--status-critical)', fontSize: '0.8125rem', marginTop: '0.75rem' }}>
+            {aiError}
+          </p>
+        ) : null}
+
+        {aiAudit ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
+            <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+              Total: <strong>{aiAudit.total_athletes}</strong> · Optimal:{' '}
+              <strong style={{ color: 'var(--status-cleared)' }}>{aiAudit.optimal_count}</strong> · Attention:{' '}
+              <strong style={{ color: 'var(--status-modified)' }}>{aiAudit.attention_count}</strong> · Critical Hold:{' '}
+              <strong style={{ color: 'var(--status-critical)' }}>{aiAudit.critical_count}</strong> · Latency:{' '}
+              <strong>{aiAudit.computed_latency_ms}ms</strong>
+            </div>
+            <div className="analytics-fleet-grid">
+              {aiAudit.results.map((r) => (
+                <div key={r.athlete_id} className="analytics-fleet-card">
+                  <div className="analytics-fleet-name">{r.full_name}</div>
+                  <div
+                    className={`analytics-fleet-count ${
+                      r.readiness_state === 'optimal'
+                        ? 'analytics-fleet-count--cleared'
+                        : 'analytics-fleet-count--modified'
+                    }`}
+                  >
+                    {r.readiness_score}% ({r.readiness_state.replace('_', ' ')})
+                  </div>
+                  <div className="analytics-fleet-meta">
+                    Volume ×{r.volume_scaling_factor} · Mode: {r.recommendation_mode.replace('_', ' ')}
+                    {r.medical_hold ? ' · MEDICAL HOLD' : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
     </div>
   );
