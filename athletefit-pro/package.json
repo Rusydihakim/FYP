@@ -9,6 +9,8 @@
   ],
   "scripts": {
     "dev": "turbo run dev",
+    "dev:ai": "services/ai-engine/.venv/bin/uvicorn main:app --app-dir services/ai-engine --host 127.0.0.1 --port 8000 --reload",
+    "dev:all": "sh -c 'services/ai-engine/.venv/bin/uvicorn main:app --app-dir services/ai-engine --host 127.0.0.1 --port 8000 --reload & AI_PID=$!; trap \"kill $AI_PID 2>/dev/null || true\" EXIT INT TERM; npx turbo run dev'",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "test": "rm -rf /tmp/athletefit-tests && ./node_modules/.bin/tsc --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir /tmp/athletefit-tests packages/sport-configs/tests/sport-configs.test.ts packages/design-system/tests/theme.test.ts packages/database/tests/queries.test.ts packages/database/tests/rls-security.test.ts apps/mobile/tests/wearables.test.ts && NODE_PATH=./node_modules node --test /tmp/athletefit-tests/packages/sport-configs/tests/sport-configs.test.js /tmp/athletefit-tests/packages/design-system/tests/theme.test.js /tmp/athletefit-tests/packages/database/tests/queries.test.js /tmp/athletefit-tests/packages/database/tests/rls-security.test.js /tmp/athletefit-tests/apps/mobile/tests/wearables.test.js",
