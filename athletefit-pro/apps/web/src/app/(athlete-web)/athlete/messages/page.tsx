@@ -51,6 +51,44 @@ export default function AthleteMessagesPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!thread) return;
+    const supabase = createClient();
+    const threadId = thread.id;
+    const channel = supabase
+      .channel(`chat-athlete-web-${threadId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `thread_id=eq.${threadId}`,
+        },
+        (payload) => {
+          const incoming = payload.new as MessageRow;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+          );
+        }
+      )
+      .subscribe();
+
+    const poll = setInterval(async () => {
+      try {
+        const latest = await getThreadMessages(supabase, threadId);
+        setMessages((prev) => (latest.length !== prev.length ? latest : prev));
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 3000);
+
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(channel);
+    };
+  }, [thread]);
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputMessage.trim() || !thread || !userId) return;
@@ -61,7 +99,7 @@ export default function AthleteMessagesPage() {
       messageText: inputMessage.trim(),
       msgType: 'text',
     });
-    setMessages((prev) => [...prev, sent]);
+    setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
     setInputMessage('');
   };
 

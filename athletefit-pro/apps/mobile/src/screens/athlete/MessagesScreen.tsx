@@ -80,6 +80,43 @@ export function MessagesScreen({ userId }: MessagesScreenProps) {
     };
   }, [userId]);
 
+  useEffect(() => {
+    if (!activeThread) return;
+    const threadId = activeThread.id;
+    const channel = supabase
+      .channel(`chat-mobile-${threadId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `thread_id=eq.${threadId}`,
+        },
+        (payload) => {
+          const incoming = payload.new as MessageRow;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+          );
+        }
+      )
+      .subscribe();
+
+    const poll = setInterval(async () => {
+      try {
+        const latest = await getThreadMessages(supabase, threadId);
+        setMessages((prev) => (latest.length !== prev.length ? latest : prev));
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 3000);
+
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(channel);
+    };
+  }, [activeThread]);
+
   const handleSelectThread = async (thread: ChatThreadSummary) => {
     setActiveThread(thread);
     setErrorMsg(null);
@@ -103,7 +140,7 @@ export function MessagesScreen({ userId }: MessagesScreenProps) {
         messageText: content,
         msgType: 'text',
       });
-      setMessages((prev) => [...prev, sent]);
+      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
       setDraft('');
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to send message.');
